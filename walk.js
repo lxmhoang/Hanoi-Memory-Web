@@ -1,4 +1,4 @@
-import {build} from './city.js'
+import {build} from './city.js?v=2'
 const $=id=>document.getElementById(id),{sin,cos,PI,abs,min,max,atan2}=Math,clamp=(n,a,b)=>max(a,min(b,n)),view=$('view'),g=view.getContext('webgl2',{antialias:true,alpha:true}),msg=$('msg'),stop=$('stop'),seek=$('seek'),play=$('play')
 let data=[]
 function box(x,y,z,w,l,h,k,a=0,b=0){
@@ -16,7 +16,7 @@ function box(x,y,z,w,l,h,k,a=0,b=0){
 function person(x,y,a,t,m){
  let h=.85+abs(sin(t))*.043*m,skin=0xd59666,pants=0x263449,shirt=0xf8e5bf
  function add(r,v,z,w,l,H,k,b=0){box(x+cos(a)*r+sin(a)*v,y-sin(a)*r+cos(a)*v,z,w,l,H,k,a,b)}
- add(0,0,.069,.55,.41,.008,0x45474b)
+ add(0,0,.069,.51,.32,.008,0x45474b)
  add(0,0,h-.1,.36,.23,.18,pants)
  add(0,0,h,.4,.26,.56,shirt)
  add(0,0,h+.51,.16,.17,.14,skin)
@@ -39,7 +39,10 @@ function person(x,y,a,t,m){
  add(i*.255,-.21*sin(b),h+.52-.21*cos(b),.10,.125,-.415,skin,-b+.19)
  }
 }
-function buffer(a,buf=g.createBuffer()){
+import {prepare,software} from './cpu.js'
+const cpu=g?null:software(view)
+function buffer(a,buf=g?.createBuffer()){
+ if(!g)return prepare(a)
  g.bindBuffer(g.ARRAY_BUFFER,buf);g.bufferData(g.ARRAY_BUFFER,a,g.STATIC_DRAW);return {buf,n:a.length/6}
 }
 function draw(o){
@@ -95,7 +98,7 @@ function ui(x,y,a){
 }
 function frame(now){
  requestAnimationFrame(frame)
- let dt=min(.12,(now-last)/1000);last=now
+ let dt=min(.25,(now-last)/1000);last=now
  if(!dirty&&!key&&!auto)return
  let step=(key||Number(auto))*dt*1.7*rate
  d=clamp(d+step,0,total);if(d>=total&&auto)toggle(false)
@@ -104,16 +107,21 @@ function frame(now){
  dirty=!!step
  let [x,y,a]=at(d)
  if(scene===city){
- let [u,v]=at(d-6),[r,t]=at(d+6);a=atan2(r-u,t-v)
+ let [u,v]=at(d-2),[r,t]=at(d+8);a=atan2(r-u,t-v)
  }
  let yaw=a+orbit,s=sin(yaw),c=cos(yaw),p=sin(pitch),q=cos(pitch),aspect=view.width/view.height,f=min(1.4,1.05+aspect*.24),dist=scene===city?3.7:3.28-1.65*abs(sin(orbit))
  let z=1.04+dist*(.15+pitch)
+ data=[];person(x,y,a+(face<0?PI:0),phase,step?1:0)
+ let walker=buffer(new Float32Array(data),actor)
+ if(cpu)cpu([scene.mesh,walker],x-s*dist,y-c*dist,z,s,c,p,q,f)
+ else{
  g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT)
  g.uniform3f(loc.eye,x-s*dist,y-c*dist,z);g.uniform3f(loc.F,s*q,c*q,-p);g.uniform3f(loc.R,c*f/aspect,-s*f/aspect,0);g.uniform3f(loc.U,s*p*f,c*p*f,q*f)
  draw(scene.mesh)
- data=[];person(x,y,a+(face<0?PI:0),phase,step?1:0);draw(buffer(new Float32Array(data),actor));ui(x,y,yaw)
+ draw(walker)}
+ ui(x,y,yaw)
 }
-function resize(){let k=min(1.6,devicePixelRatio);view.width=innerWidth*k;view.height=innerHeight*k;g.viewport(0,0,view.width,view.height);dirty=true}
+function resize(){let k=g?min(1.6,devicePixelRatio):min(1,920/max(innerWidth,innerHeight));view.width=innerWidth*k;view.height=innerHeight*k;g?.viewport(0,0,view.width,view.height);dirty=true}
 function move(v){key=v;toggle(false);dirty=true}
 function start(){
  $('lane').onclick=()=>select(lane);$('city').onclick=()=>select(city)
@@ -138,8 +146,7 @@ buttons.forEach((b,i)=>b.onclick=()=>{if(i===3)return $('gallery').close()
  $('photo').src=['Nha84_1','GocXien84','ChiTietCua84'][i]+'.webp';buttons.forEach(t=>t.classList.toggle('active',t===b))})
 $('house').onclick=()=>{move(0);buttons[0].click();$('gallery').showModal()}
 try{
- if(!g)throw Error('Trình duyệt cần hỗ trợ WebGL 2')
- loc=program();actor=g.createBuffer()
+ if(g){loc=program();actor=g.createBuffer()}
  let [mesh,points]=await Promise.all([alley(),fetch('path.json').then(r=>r.json())])
  lane={mesh,path:points,stops:[[0,'Đầu ngõ 82'],[42,'Ngã ba'],[71,'Cổng xanh'],[103,'Ô tô vàng'],[139,'Góc nhà 49'],[166,'Đường lát gạch'],[220,'Dây cờ'],[290,'Ra Trần Cung']]}
  city=build(box);city.mesh=buffer(new Float32Array(data));data=[]

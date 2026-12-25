@@ -1,0 +1,68 @@
+// Canvas fallback for browsers without GPU acceleration. Triangles share the WebGL vertex format.
+export function prepare(a){
+ const cells=new Map()
+ for(let i=0;i<a.length;i+=18){
+ let x=Math.floor(a[i]/9)*9+4.5,y=Math.floor(a[i+1]/9)*9+4.5
+ let key=x+4096*y
+ let cell=cells.get(key)
+ if(!cell){cell={x,y,r:7,ids:[]};cells.set(key,cell)}
+ for(let j=i;j<i+18;j+=6)cell.r=Math.max(cell.r,Math.hypot(a[j]-x,a[j+1]-y))
+ cell.ids.push(i)
+ }
+ return {a,cells:[...cells.values()]}
+}
+export function software(canvas){
+ const ctx=canvas.getContext('2d')
+ let w,h,pic,pixels,depth
+ return function render(objects,X,Y,Z,s,c,p,q,f){
+ if(w!==canvas.width||h!==canvas.height){
+ w=canvas.width;h=canvas.height;pic=ctx.createImageData(w,h);pixels=new Uint32Array(pic.data.buffer);depth=new Float32Array(w*h)
+ }
+ depth.fill(0);pixels.fill(0)
+ let F=h*f/2
+ function tri(ax,ay,az,bx,by,bz,cx,cy,cz,k){
+ let l=Math.max(0,Math.ceil(Math.min(ax,bx,cx))),r=Math.min(w-1,Math.floor(Math.max(ax,bx,cx)))
+ if(l>r)return
+ let t=Math.max(0,Math.ceil(Math.min(ay,by,cy))),b=Math.min(h-1,Math.floor(Math.max(ay,by,cy)))
+ if(t>b)return
+ let det=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax)
+ if(Math.abs(det)<.001)return
+ let ux=(cy-ay)/det,uy=(ax-cx)/det,vx=(ay-by)/det,vy=(bx-ax)/det
+ for(let y=t;y<=b;y++){
+ let u=(l-ax)*ux+(y-ay)*uy,v=(l-ax)*vx+(y-ay)*vy
+ for(let x=l,j=y*w+l;x<=r;x++,j++,u+=ux,v+=vx){
+ if(u<-.00001||v<-.00001||u+v>1.00001)continue
+ let z=az+(bz-az)*u+(cz-az)*v
+ if(z>depth[j]){depth[j]=z;pixels[j]=k}
+ }
+ }
+ }
+ let points=new Float64Array(9),out=new Float64Array(12)
+ for(let {a,cells} of objects)for(let cell of cells){
+ let dx=cell.x-X,dy=cell.y-Y,d=s*dx+c*dy
+ if(d< -cell.r-2||d>95+cell.r||Math.abs(dx*c-dy*s)>Math.max(0,d)*w/(F*1.6)+cell.r*2.6+5)continue
+ for(let i of cell.ids){
+ let count=0
+ for(let j=0;j<3;j++){
+ let m=i+6*j,x=a[m]-X,y=a[m+1]-Y,z=a[m+2]-Z,b=s*x+c*y
+ points[j*3]=(x*c-y*s)*F;points[j*3+1]=-(b*p+z*q)*F;points[j*3+2]=b*q-z*p
+ if(points[j*3+2]>.08)count++
+ }
+ if(!count)continue
+ if(d>19&&Math.abs((points[3]-points[0])*(points[7]-points[1])-(points[4]-points[1])*(points[6]-points[0]))<d*d*.5)continue
+ let n=0
+ for(let j=0;j<9;j+=3){
+ let prev=(j+6)%9,A=points[prev+2],B=points[j+2]
+ if((A>.08)!==(B>.08)){
+ let t=(.08-A)/(B-A)
+ out[n++]=w*.5+(points[prev]*(1-t)+points[j]*t)/.08;out[n++]=h*.5+(points[prev+1]*(1-t)+points[j+1]*t)/.08;out[n++]=12.5
+ }
+ if(B>.08){out[n++]=w*.5+points[j]/B;out[n++]=h*.5+points[j+1]/B;out[n++]=1/B}
+ }
+ let k=0xff000000|(Math.min(255,a[i+5]*255)<<16)|(Math.min(255,a[i+4]*255)<<8)|Math.min(255,a[i+3]*255)
+ for(let j=6;j<n;j+=3)tri(out[0],out[1],out[2],out[j-3],out[j-2],out[j-1],out[j],out[j+1],out[j+2],k)
+ }
+ }
+ ctx.putImageData(pic,0,0)
+ }
+}
