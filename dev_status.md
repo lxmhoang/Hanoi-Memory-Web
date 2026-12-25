@@ -10,7 +10,7 @@ Cập nhật ngày 26/12/2026.
 | Hạng mục | Trạng thái | Ghi chú |
 |---|---|---|
 | Ngõ 82 (tour 338 m) | Đang chạy | 704.840 tam giác (`ngo00..ngo07`), Frustum Culling 12×12 m giảm ~48,7% tam giác GPU trên iPhone dọc; hết xuyên tường tại 4 góc cua |
-| **Phố Trần Cung (Ngõ 82 → ngã tư HQV)** | **Đã dựng LOD 2–3** | Dựng từ Google Street View bằng Blender (`Hanoi-Memory/streets/tran-cung/`), đóng gói tự động ra `trancung.json` + `trancung00` (**44.244 tam giác, 223 KB gzip**), ghép liền mạch vào đoạn đầu **Tuyến nháp** |
+| **Phố Trần Cung (Ngõ 82 → ngã tư HQV)** | **Đã dựng LOD 2–3 chuẩn `tour.py`** | Dựng từ 15 ảnh Google Street View bằng Blender (`Hanoi-Memory/streets/tran-cung/`), lòng đường 9,6 m thực tế, chữ 3D tiếng Việt trên biển hiệu, cây phân cành lá tự nhiên, hàng cọ ĐH Điện Lực, dây điện võng, xe máy đỗ vỉa hè, sạp hoa quả; đóng gói tự động `trancung.json` + `trancung00..03` (**132.738 tam giác, 973 KB gzip**), ghép liền mạch vào đầu **Tuyến nháp** |
 | Tuyến ngoài ngõ còn lại (Nguyễn Phong Sắc → 3 Trần Cung) | Tuyến nháp | Giữ nguyên khối hộp nháp trong `city.js`, nối liền mạch ngay sau ngã tư Hoàng Quốc Việt |
 | Nhân vật & điều khiển | Đang chạy | Đi tới/ngược (`↑`/`↓`, `W`/`S`, nút cảm ứng), tự đi, 1×/2×/5×, xoay camera, giữ góc khi kéo `#seek`, chặn hoạt ảnh ở hai đầu tuyến |
 | Giao diện di động | Đã sửa | Hết chồng lấn `header`/`aside` ở màn hình dọc 376–480 px (iPhone 12–16) |
@@ -19,17 +19,17 @@ Cập nhật ngày 26/12/2026.
 
 ## Thay đổi mới nhất (`main`)
 
-1. **Dựng phố Trần Cung LOD 2–3 từ Google Street View (Blender → web):**
-   - Trong `Hanoi-Memory`: xây thư viện cấu kiện dùng chung `assets/street_kit.py` + mục lục tiết kiệm token `assets/CATALOG.md`, bộ đóng gói tự động `engine/pack_web.py` (xuất manifest JSON + chunk gzip), và cảnh `streets/tran-cung/scene.py` + `facades.json` (41 lô nhà & điểm mốc hai bên phố: ĐH Điện Lực, #84 & miệng ngõ 82, Dolphin Mart, VinShop, Phan Long Laser, Pharmacity, Bếp Quen, Owen, Bingxue, KAFA Café 42, TPBank, A Light, Bia Hơi Hà Nội, In Ngọc Du, Gas Hồng Phát, Kim Dung, Bún Cá, Rạng Đông, cây xăng PVOIL + tòa nhà Vietcombank, góc Castrol Bike Point, vạch sang đường & đèn tín hiệu ngã tư).
-   - Trong `Hanoi-Memory-Web`: thêm bộ nạp động `unpack()` theo manifest (`trancung.json` + `trancung00`), bỏ khối nháp chặng 1 trong `city.js` để ghép liền mạch phố Trần Cung vào **Tuyến nháp** (chạy chung Frustum Culling + chống xuyên tường).
+1. **Dựng lại phố Trần Cung chuẩn `tour.py` từ 15 ảnh Google Street View (Blender → web):**
+   - Thu hẹp lòng đường về đúng thực tế **9,6 m** (+ vỉa hè 2,6 m mỗi bên), bỏ cây hộp vuông bằng cây phân cành lá tự nhiên & hàng cọ ĐH Điện Lực, thêm dây điện đen võng trên cột bê tông, xe máy đỗ vỉa hè, cờ đỏ, tường cũ loang, ô trà đá & sạp hoa quả.
+   - Bổ sung **chữ 3D tiếng Việt (`FONT`)** trên từng biển hiệu thật dọc hai bên phố: `84 TRẦN CUNG`, `ĐẠI HỌC ĐIỆN LỰC`, `CƠM NGON`, `DOLPHIN MART`, `TẠP HÓA ĐỒNG CỎ XANH / VinShop`, `PHAN LONG LASER`, `NHÀ THUỐC Pharmacity`, `BẾP QUEN`, `OWEN • VNXK`, `BINGXUE`, `KAFA Café`, `TPBank`, `ĐÌNH HIỆU • A LIGHT`, `BIA HƠI HÀ NỘI`, `IN NGỌC DU`, `GAS HỒNG PHÁT`, `PHILIPS • NGỌC HOA`, `ĐỨC HUY`, `VÀNG BẠC KIM DUNG`, `NGUYỄN HUỆ`, `BÚN CÁ - BÁNH ĐA CÁ`, `RẠNG ĐÔNG`, `PVOIL`, `Vietcombank`, `TẠP HÓA • TRÀ ĐÁ`, `TRUNG TÂM XỔ SỐ TỰ CHỌN`, `THIÊN PHÚ`, `Castrol Bike Point`.
+   - Đóng gói tự động ra `trancung.json` + 4 tệp `trancung00..03` (**132.738 tam giác, 973 KB gzip**), nạp động trong `walk.js?v=6`.
 2. **Tối ưu Frustum Culling WebGL 2 (`walk.js`):** Chia lưới tĩnh thành cụm `12×12 m` trong 1 VBO duy nhất, giảm ~48,7% tam giác GPU trên iPhone dọc.
 3. **Sửa lỗi camera xuyên tường, mobile HUD & tách `GUIDE.md`:** Đã hoàn tất và merge ở PR #1 và PR #2.
 
 ## Kết quả kiểm thử
 
-- **Đã kiểm thử (Chromium cục bộ, WebGL 2 và `?cpu=1`):**
-  - Phố Trần Cung trong `Tuyến nháp` (`walk.js?v=5`, `city.js?v=3`): 0 lỗi console, tải `trancung.json`/`trancung00` sạch; kiểm tra trực quan tại `20 m` (ĐH Điện Lực / đầu ngõ 82), `90 m` (dãy cửa hàng / biển hiệu), `155 m` (KAFA / A Light / TPBank), `210 m` & `235 m` (PVOIL + tòa Vietcombank + Castrol + đèn tín hiệu & vạch sang đường), `290 m` (nối liền mạch sang Nguyễn Phong Sắc).
-  - Chế độ CPU (`?cpu=1`) tại `235 m` phố Trần Cung hiển thị sạch, 0 lỗi.
+- **Đã kiểm thử (Chromium cục bộ, WebGL 2):**
+  - Phố Trần Cung bản nâng cấp (`walk.js?v=6`, `trancung.json?v=2`): 0 lỗi console; kiểm tra trực quan tại `22 m` (ĐH Điện Lực & đầu ngõ 82), `70 m` (Pharmacity / Bếp Quen / Phan Long Laser), `120 m` (KAFA Café / TPBank / Đình Hiệu), `215 m` hướng thẳng & xoay phải 35° (PVOIL / Vietcombank / Rạng Đông / Xổ Số / Thiên Phú / Castrol Bike Point). Đã sửa xong lỗi nghiêng mái hiên, tăng độ dày tán lá và làm sâu mặt tiền cửa hàng mở.
 - **Chưa kiểm thử:**
   - Safari trên iPhone/MacBook thật.
 
