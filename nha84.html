@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>84 Trần Cung • 3D Cycles Bake (Three.js)</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2311212b'/%3E%3Cpath d='M16 5l9 20-9-4-9 4z' fill='%23ffcf70'/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#8ab8d9;color:#fff;font:14px system-ui;--a:#ffcf70;--b:#11212bef}
+#canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+header,footer,#msg,#refbox{position:fixed;border:1px solid #ffffff35;background:var(--b);border-radius:18px;padding:12px;box-shadow:0 6px 26px #14243033}
+header{top:max(14px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));max-width:calc(100vw - 28px)}
+small{display:block;color:var(--a);font-weight:750;letter-spacing:1.8px;font-size:10px;margin:0 2px 4px}
+h1{font:bold 22px Georgia;margin:0 2px 10px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+a.btn,button{color:#fff;text-decoration:none;background:#ffffff16;border:none;font:600 13px system-ui;border-radius:10px;min-height:36px;padding:0 11px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;touch-action:manipulation}
+button.active,button:active,a.btn:active{background:var(--a);color:#152129}
+footer{bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(540px,calc(100vw - 24px));text-align:center}
+footer p{margin:6px 0 0;color:#d6dfe0;font-size:12px}
+#msg{top:50%;left:50%;transform:translate(-50%,-50%);font-weight:600;padding:14px 20px}
+#refbox{top:max(14px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));width:min(300px,40vw);display:none;padding:8px}
+#refbox.show{display:block}
+#refbox img{width:100%;max-height:48vh;object-fit:contain;border-radius:10px;display:block}
+#refbox span{display:block;font-size:11px;color:var(--a);margin-bottom:5px;text-align:center;font-weight:600}
+@media(max-width:600px){h1{font-size:18px}footer p{display:none}#refbox{top:auto;bottom:84px;right:12px;width:min(210px,52vw)}}
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<header>
+  <small>HÀ NỘI · CYCLES BAKE → GLB + THREE.JS</small>
+  <h1>84 Trần Cung (3D tương tác)</h1>
+  <div class="row">
+    <a class="btn" href="./">← Dạo phố</a>
+    <button id="toggleRef">So ảnh Cycles</button>
+  </div>
+</header>
+<aside id="refbox">
+  <span id="refLabel">Ảnh render Cycles đối chiếu</span>
+  <img id="refImg" alt="Ảnh render Cycles nhà 84">
+</aside>
+<footer>
+  <div class="row" style="justify-content:center">
+    <button class="cam active" data-i="0">01 · Mặt tiền</button>
+    <button class="cam" data-i="1">02 · Góc xiên</button>
+    <button class="cam" data-i="2">03 · Cận cảnh cửa xếp</button>
+    <button class="cam" data-i="3">04 · Toàn cảnh</button>
+  </div>
+  <p>Kéo để xoay 360° · Cuộn / chụm để phóng to · Chuột phải / 2 ngón để dịch khung hình</p>
+</footer>
+<div id="msg">Đang tải mô hình 3D nhà 84…</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const canvas = document.getElementById('canvas');
+const msg = document.getElementById('msg');
+const refBox = document.getElementById('refbox');
+const refImg = document.getElementById('refImg');
+const refLabel = document.getElementById('refLabel');
+const toggleRef = document.getElementById('toggleRef');
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NoToneMapping; // Baked Cycles texture already includes AgX tone mapping!
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9bc4e2);
+scene.fog = new THREE.Fog(0xb9d6e8, 28, 70);
+
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.08, 120);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.maxPolarAngle = Math.PI * 0.495;
+controls.minDistance = 0.6;
+controls.maxDistance = 24;
+
+// Light for reflective glass window only (opaque house uses Cycles baked unlit texture)
+scene.add(new THREE.HemisphereLight(0xd9ecff, 0x7c7468, 1.4));
+const sun = new THREE.DirectionalLight(0xffe0b2, 2.2);
+sun.position.set(10, 14, 8);
+scene.add(sun);
+
+// Presets in Three.js Y-up coordinates (Blender (x,y,z) -> Three (x, z, -y))
+const PRESETS = [
+  { pos: [1.1, 1.75, 4.6], target: [5.4, 2.0, -0.2], img: 'Nha84_1.webp', label: 'Ảnh Cycles · Mặt tiền' },
+  { pos: [4.25, 1.62, 4.1], target: [6.2, 1.95, 0.0], img: 'GocXien84.webp', label: 'Ảnh Cycles · Góc xiên' },
+  { pos: [6.04, 1.34, 1.45], target: [6.04, 1.32, -0.05], img: 'ChiTietCua84.webp', label: 'Ảnh Cycles · Cửa xếp' },
+  { pos: [8.8, 3.6, 8.2], target: [5.6, 2.3, -0.4], img: 'GocXien84.webp', label: 'Ảnh Cycles · Góc xiên' },
+];
+
+let activeIdx = 0;
+function goPreset(i) {
+  activeIdx = i;
+  const p = PRESETS[i];
+  camera.position.set(...p.pos);
+  controls.target.set(...p.target);
+  controls.update();
+  document.querySelectorAll('.cam').forEach((b, idx) => b.classList.toggle('active', idx === i));
+  refImg.src = p.img;
+  refLabel.textContent = p.label;
+}
+
+document.querySelectorAll('.cam').forEach(b => {
+  b.addEventListener('click', () => goPreset(Number(b.dataset.i)));
+});
+toggleRef.addEventListener('click', () => {
+  const show = refBox.classList.toggle('show');
+  toggleRef.classList.toggle('active', show);
+});
+
+goPreset(1);
+
+const loader = new GLTFLoader();
+loader.load(
+  'nha84.glb?v=1',
+  gltf => {
+    scene.add(gltf.scene);
+    msg.hidden = true;
+  },
+  xhr => {
+    if (xhr.total) {
+      msg.textContent = `Đang tải nhà 84 3D… ${Math.round((xhr.loaded / xhr.total) * 100)}%`;
+    }
+  },
+  err => {
+    console.error(err);
+    msg.textContent = 'Không tải được nha84.glb · Thử tải lại trang';
+  }
+);
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+(function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+})();
+</script>
+</body>
+</html>
