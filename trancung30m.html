@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>30m đầu Trần Cung • Cycles Bake 3D (Three.js)</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2311212b'/%3E%3Cpath d='M16 5l9 20-9-4-9 4z' fill='%23ffcf70'/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#dce4ea;color:#fff;font:14px system-ui;--a:#ffcf70;--b:#11212bef}
+#canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+header,footer,#pad,#msg{position:fixed;border:1px solid #ffffff35;background:var(--b);border-radius:18px;padding:12px;box-shadow:0 6px 26px #14243033}
+header{top:max(14px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));max-width:calc(100vw - 28px)}
+small{display:block;color:var(--a);font-weight:750;letter-spacing:1.8px;font-size:10px;margin:0 2px 4px}
+h1{font:bold 21px Georgia;margin:0 2px 10px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+a.btn,button{color:#fff;text-decoration:none;background:#ffffff16;border:none;font:600 13px system-ui;border-radius:10px;min-height:36px;padding:0 11px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;touch-action:manipulation}
+button.active,button:active,a.btn:active,#play{background:var(--a);color:#152129}
+footer{bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(580px,calc(100vw - 24px));text-align:center}
+footer p{margin:6px 0 0;color:#d6dfe0;font-size:12px}
+input[type=range]{accent-color:var(--a);flex:1;min-width:60px}
+output{font:13px monospace}
+#pad{bottom:max(18px,env(safe-area-inset-bottom));left:16px;display:grid;gap:5px;padding:7px}
+#pad button{width:46px;height:44px;font-size:20px;touch-action:none}
+#msg{top:50%;left:50%;transform:translate(-50%,-50%);font-weight:600;padding:14px 20px}
+@media(max-width:740px){
+  h1{font-size:17px}
+  footer{left:auto;right:10px;transform:none;width:calc(100vw - 82px);padding:9px}
+  footer p{display:none}
+  #pad{left:10px;padding:5px}
+  #pad button{width:42px;height:40px}
+  a.btn,button{font-size:12px;padding:0 8px;min-height:34px}
+}
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<header>
+  <small>HÀ NỘI · CYCLES BAKE 2×2048 → GLB + THREE.JS</small>
+  <h1>30 m đầu phố Trần Cung (3D)</h1>
+  <div class="row">
+    <a class="btn" href="./">← Dạo phố</a>
+    <a class="btn" href="nha84.html">Nhà 84 (3D)</a>
+    <button class="cam active" data-i="0">0 m · Nhật Motor</button>
+    <button class="cam" data-i="1">12 m · 70 Mắt / 68 Hair</button>
+    <button class="cam" data-i="2">24 m · 64 Giày Việt / Viettel</button>
+    <button class="cam" data-i="3">26 m · Viện KHCN XD</button>
+  </div>
+</header>
+<div id="pad"><button id="fwd" aria-label="Đi tới">↑</button><button id="back" aria-label="Đi ngược">↓</button></div>
+<footer>
+  <div class="row" style="justify-content:center">
+    <button id="play">▶ Tự đi</button>
+    <input id="seek" type="range" min="0" max="30" step="0.1" value="0" aria-label="Vị trí (m)">
+    <output id="meter">0 / 30 m</output>
+  </div>
+  <p>Giữ ↑ ↓ hoặc W/S để đi dọc 30 m · Kéo để xoay 360° · Cuộn / chụm để phóng to</p>
+</footer>
+<div id="msg">Đang tải 30 m phố Trần Cung (Cycles Bake 3D)…</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const canvas = document.getElementById('canvas');
+const msg = document.getElementById('msg');
+const seek = document.getElementById('seek');
+const meter = document.getElementById('meter');
+const playBtn = document.getElementById('play');
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NoToneMapping; // Cycles baked textures already use AgX tone mapping
+
+const scene = new THREE.Scene();
+// Authentic slightly hazy bright Hanoi sky (matches Cycles render!)
+scene.background = new THREE.Color(0xdce4ea);
+scene.fog = new THREE.Fog(0xdce4ea, 38, 90);
+
+const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 140);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.maxPolarAngle = Math.PI * 0.495;
+controls.minDistance = 0.5;
+controls.maxDistance = 32;
+
+// Lighting for reflective glass only (opaque street uses Cycles baked textures)
+scene.add(new THREE.HemisphereLight(0xdce8f5, 0x7c7468, 1.4));
+const sun = new THREE.DirectionalLight(0xffe4bd, 2.0);
+sun.position.set(12, 16, 10);
+scene.add(sun);
+
+// Note: Blender (x, y, z) -> Three.js (x, z, -y).
+// Street runs from Blender y=0 (Three z=0) south to Blender y=-30 (Three z=+30).
+// East buildings are at Three x=+7.2; West campus is at Three x=-7.2.
+let dist = 0;
+let auto = false;
+let keyDir = 0;
+let last = performance.now();
+
+function setAuto(v) {
+  auto = v;
+  playBtn.textContent = v ? 'Ⅱ Dừng' : '▶ Tự đi';
+}
+
+function moveTo(d, lookEast = false, lookWest = false) {
+  const delta = d - dist;
+  dist = Math.max(0, Math.min(30, d));
+  if (lookEast || lookWest) {
+    camera.position.set(lookEast ? -1.8 : 1.8, 1.85, dist);
+    controls.target.set(lookEast ? 7.0 : -6.8, 2.35, dist + 1.5);
+  } else {
+    camera.position.z += delta;
+    controls.target.z += delta;
+  }
+  controls.update();
+  seek.value = dist.toFixed(1);
+  meter.textContent = `${Math.round(dist)} / 30 m`;
+}
+
+const PRESETS = [
+  { d: 3.5, pos: [-2.2, 1.9, 1.2], target: [6.8, 2.4, 4.5] },      // Nhật Motor & OI CÔNG
+  { d: 13.5, pos: [-2.2, 1.9, 12.0], target: [6.8, 2.8, 14.5] },  // 70 Phòng Khám Mắt & 68 Bim's Hair
+  { d: 25.5, pos: [-2.2, 1.9, 24.5], target: [6.8, 2.6, 27.5] },  // Ngọc Chiến & 64 Giày Việt / Viettel
+  { d: 26.5, pos: [2.2, 1.9, 25.0], target: [-6.8, 2.2, 27.5] },  // Viện KHCN XD & Phố Trần Cung
+];
+
+function goPreset(i) {
+  setAuto(false);
+  const p = PRESETS[i];
+  dist = p.d;
+  camera.position.set(...p.pos);
+  controls.target.set(...p.target);
+  controls.update();
+  seek.value = dist.toFixed(1);
+  meter.textContent = `${Math.round(dist)} / 30 m`;
+  document.querySelectorAll('.cam').forEach((b, idx) => b.classList.toggle('active', idx === i));
+}
+
+document.querySelectorAll('.cam').forEach(b => b.addEventListener('click', () => goPreset(Number(b.dataset.i))));
+playBtn.addEventListener('click', () => {
+  if (dist >= 29.9) goPreset(0);
+  setAuto(!auto);
+});
+seek.addEventListener('input', () => {
+  setAuto(false);
+  moveTo(Number(seek.value));
+});
+
+const bindHold = (el, dir) => {
+  el.onpointerdown = e => { el.setPointerCapture(e.pointerId); setAuto(false); keyDir = dir; };
+  el.onpointerup = el.onpointercancel = el.onlostpointercapture = () => { keyDir = 0; };
+};
+bindHold(document.getElementById('fwd'), 1);
+bindHold(document.getElementById('back'), -1);
+
+const keys = { w: 1, s: -1, ArrowUp: 1, ArrowDown: -1 };
+const held = new Set();
+const syncKey = () => { let v = 0; for (const k of held) v = keys[k]; if (v) setAuto(false); keyDir = v; };
+window.addEventListener('keydown', e => {
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (keys[k]) { e.preventDefault(); held.add(k); syncKey(); }
+});
+window.addEventListener('keyup', e => {
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (held.delete(k)) syncKey();
+});
+window.addEventListener('blur', () => { held.clear(); keyDir = 0; });
+
+goPreset(0);
+
+const loader = new GLTFLoader();
+loader.load(
+  'trancung30m.glb?v=1',
+  gltf => {
+    scene.add(gltf.scene);
+    msg.hidden = true;
+  },
+  xhr => {
+    if (xhr.total) msg.textContent = `Đang tải 30 m Trần Cung… ${Math.round((xhr.loaded / xhr.total) * 100)}%`;
+  },
+  err => {
+    console.error(err);
+    msg.textContent = 'Không tải được trancung30m.glb · Thử tải lại trang';
+  }
+);
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+(function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  const dir = keyDir || (auto ? 1 : 0);
+  if (dir) {
+    const next = dist + dir * dt * 2.2;
+    moveTo(next);
+    if (dist >= 30 && auto) setAuto(false);
+  }
+  controls.update();
+  renderer.render(scene, camera);
+})(performance.now());
+</script>
+</body>
+</html>
