@@ -8,6 +8,7 @@ export function build(box){
  let [u,v]=legs[i+1]||legs[i-1],a=Math.atan2(u-x,v-y)+(len?0:Math.PI),L=Math.hypot(u-x,v-y),c=Math.cos(a),s=Math.sin(a)
  path.push([x,y,a,d]);if(![6,8,9,10,11,13].includes(i))stops.push([d,name])
  if(!len)break
+ if(i===1){d+=len;continue}
  let park=i>=4&&i<=11,w=park?2:i===14?14:i===0?3:i===3?6:9
  let put=(r,t,z,b,l,h,k)=>box(x+c*r+s*t,y-s*r+c*t,z,b,l,h,k,a)
  put(0,L/2,-.048+i*.0006,w*2,L+w*2,.1,park?0xd6b790:0x777d82)
