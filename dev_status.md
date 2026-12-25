@@ -93,12 +93,15 @@ Trong repo Blender, `streets/ngo-82/facades.json` đã có hai căn mẫu. Đây
 
 ## Kiểm thử và việc còn mở
 
-Trên trang công khai đã thấy nhân vật trong ngõ bằng CPU, xác nhận Tự đi tăng quãng đường, chuyển đến Tô Hiệu ở 770 m và Hoàng Quốc Việt ở 2.582 m rồi trở về đầu ngõ. Chưa xác nhận WebGL 2 trên thiết bị thật hoặc Safari iPhone/MacBook.
+Đã kiểm thử cục bộ trên Chromium (cả WebGL 2 và chế độ CPU qua tham số `?cpu=1`):
+- **Sửa camera xuyên tường ở khúc cua hẹp (`walk.js`):** Bổ sung lưới không gian 2D (`collider`, `camClip`) kiểm tra tia từ nhân vật tới camera; đã xác nhận không còn xuyên tường tại cả 4 khúc cua hẹp trong Ngõ 82 (98 m, 139 m Góc nhà 49, 165 m, 230 m) ở cả WebGL 2 và CPU.
+- **Sửa giao diện di động (`index.html`):** Sửa lỗi `header` đè lên `aside` ở màn hình dọc 376–480 px (cỡ iPhone 12–16), mở rộng nhẹ ô chọn chặng và thêm favicon SVG nội tuyến (hết lỗi 404 `/favicon.ico`). Đã kiểm tra không chồng lấn ở 390×844, 375×667 và 844×390.
+- **Sửa chi tiết điều khiển (`walk.js`):** Dừng hoạt ảnh bước chân khi chạm hai đầu tuyến (0 m / cuối tuyến), giữ nguyên góc xoay camera khi kéo thanh `#seek`, hỗ trợ phím `W`/`S` khi bật Caps Lock và tránh nhảy camera khi chạm đa điểm. Thêm `?cpu=1` để ép chạy Canvas 2D khi kiểm thử.
+- **Chưa kiểm thử:** Safari trên thiết bị thật (iPhone, MacBook) và đối chiếu trực quan 3 ảnh `.webp` nhà 84 trong hộp thoại trên trình duyệt thật (trên máy cục bộ các tệp `.webp` trả về HTTP 200).
 
 Nếu được yêu cầu tiếp tục, nên kiểm tra theo thứ tự sau.
 
-1. Trên Safari, thử dọc và ngang, giữ rồi nhả nút, xoay camera, đổi tốc độ, mở ba ảnh nhà 84. Xem có mất khung hình hoặc camera xuyên tường ở lối hẹp không.
-2. Kéo thanh vị trí qua các khúc cua và hai đầu mỗi tuyến. Kiểm tra người, bản đồ và số mét đồng bộ. Kiểm tra cả WebGL 2 và CPU trước khi phát hành.
-3. Nếu ưu tiên độ chính xác, chuẩn hóa tim đường và cự ly trước khi thay khối nhà. Nếu ưu tiên hình ảnh, thử ghép riêng nhà 84, kiểm tra hướng, tỉ lệ và loại mặt tiền cũ bị trùng. Đây là đề xuất, chưa phải công việc đã duyệt.
+1. Trên Safari iPhone/MacBook thật, thử dọc và ngang, giữ rồi nhả nút, xoay camera trong lối hẹp, đổi tốc độ, mở ba ảnh nhà 84 và kiểm tra độ mượt khung hình.
+2. Nếu ưu tiên độ chính xác tuyến ngoài ngõ, chuẩn hóa tim đường và cự ly trong `city.js` trước khi thay khối nhà. Nếu ưu tiên hình ảnh, thử ghép riêng nhà 84 hoặc dựng các căn đầu ngõ 82 theo mục *Dựng từng nhà Việt Nam theo ảnh*. Đây là đề xuất, chưa phải công việc đã duyệt.
 
 Sau mỗi lần phát hành, cập nhật mốc commit, phần đã thử và các giới hạn còn lại trong tệp này.
