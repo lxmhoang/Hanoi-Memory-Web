@@ -1,4 +1,4 @@
-import {build} from './city.js?v=2'
+import {build} from './city.js?v=3'
 const $=id=>document.getElementById(id),{sin,cos,PI,abs,min,max,atan2,floor,hypot}=Math,clamp=(n,a,b)=>max(a,min(b,n)),view=$('view'),forceCpu=new URLSearchParams(location.search).has('cpu'),g=forceCpu?null:view.getContext('webgl2',{antialias:true,alpha:true}),msg=$('msg'),stop=$('stop'),seek=$('seek'),play=$('play')
 let data=[]
 function box(x,y,z,w,l,h,k,a=0,b=0){
@@ -112,14 +112,14 @@ function draw(o,ex,ey,s,c,f,aspect,far=145){
  }
  window.__cull={drawn,total:o.n/3}
 }
-async function alley(){
- let parts=await Promise.all(Array.from({length:8},async(_,i)=>{let r=await fetch('ngo0'+i);if(!r.ok)throw Error('Tải cảnh thất bại');return r.arrayBuffer()}))
- let raw=await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+async function unpack(parts){
+ let bufs=await Promise.all(parts.map(async name=>{let r=await fetch(name);if(!r.ok)throw Error('Tải cảnh thất bại');return r.arrayBuffer()}))
+ let raw=await new Response(new Blob(bufs).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
  let n=raw.byteLength/21,v=new Int16Array(raw,0,n*9),rgb=new Uint8Array(raw,n*18),a=new Float32Array(n*18)
  for(let j=0;j<3;j++)for(let i=0,u=0;i<n*3;i++){
  u+=v[j*n*3+i];a[i*6+j]=u/200;a[i*6+j+3]=rgb[3*Math.floor(i/3)+j]/255
  }
- return {mesh:chunked(a),col:collider(a)}
+ return a
 }
 function program(){
  let p=g.createProgram()
@@ -213,8 +213,12 @@ buttons.forEach((b,i)=>b.onclick=()=>{if(i===3)return $('gallery').close()
 $('house').onclick=()=>{move(0);buttons[0].click();$('gallery').showModal()}
 try{
  if(g){loc=program();actor=g.createBuffer()}
- let [alleyData,points]=await Promise.all([alley(),fetch('path.json').then(r=>r.json())])
- lane={mesh:alleyData.mesh,col:alleyData.col,path:points,stops:[[0,'Đầu ngõ 82'],[42,'Ngã ba'],[71,'Cổng xanh'],[103,'Ô tô vàng'],[139,'Góc nhà 49'],[166,'Đường lát gạch'],[220,'Dây cờ'],[290,'Ra Trần Cung']]}
- city=build(box);let cityArr=new Float32Array(data);city.mesh=chunked(cityArr);city.col=collider(cityArr);data=[]
+ let [alleyArr,tcArr,points]=await Promise.all([
+  unpack(Array.from({length:8},(_,i)=>'ngo0'+i)),
+  fetch('trancung.json?v=1').then(r=>r.json()).then(m=>unpack(m.parts)),
+  fetch('path.json').then(r=>r.json())
+ ])
+ lane={mesh:chunked(alleyArr),col:collider(alleyArr),path:points,stops:[[0,'Đầu ngõ 82'],[42,'Ngã ba'],[71,'Cổng xanh'],[103,'Ô tô vàng'],[139,'Góc nhà 49'],[166,'Đường lát gạch'],[220,'Dây cờ'],[290,'Ra Trần Cung']]}
+ city=build(box);let cityArr=new Float32Array(data.length+tcArr.length);cityArr.set(data,0);cityArr.set(tcArr,data.length);city.mesh=chunked(cityArr);city.col=collider(cityArr);data=[]
  select(lane);start()
 }catch(e){msg.textContent=e.message+' · Thử tải lại trang';console.error(e)}
