@@ -45,6 +45,26 @@ function buffer(a,buf=g?.createBuffer()){
  if(!g)return prepare(a)
  g.bindBuffer(g.ARRAY_BUFFER,buf);g.bufferData(g.ARRAY_BUFFER,a,g.STATIC_DRAW);return {buf,n:a.length/6}
 }
+function chunked(a){
+ if(!g)return prepare(a)
+ const map=new Map()
+ for(let i=0;i<a.length;i+=18){
+ let cx=floor((a[i]+a[i+6]+a[i+12])/36),cy=floor((a[i+1]+a[i+7]+a[i+13])/36)
+ let k=cx+4096*cy,c=map.get(k)
+ if(!c){c={x:cx*12+6,y:cy*12+6,r:6,ids:[]};map.set(k,c)}
+ for(let j=i;j<i+18;j+=6)c.r=max(c.r,hypot(a[j]-c.x,a[j+1]-c.y))
+ c.ids.push(i)
+ }
+ let sorted=new Float32Array(a.length),chunks=[],off=0
+ for(let c of map.values()){
+ let start=off/6
+ for(let i of c.ids){sorted.set(a.subarray(i,i+18),off);off+=18}
+ chunks.push({off:start,n:c.ids.length*3,x:c.x,y:c.y,r:c.r})
+ }
+ let buf=g.createBuffer()
+ g.bindBuffer(g.ARRAY_BUFFER,buf);g.bufferData(g.ARRAY_BUFFER,sorted,g.STATIC_DRAW)
+ return {buf,n:a.length/6,chunks}
+}
 function collider(a){
  const cells=new Map()
  for(let i=0;i<a.length;i+=18){
@@ -79,10 +99,18 @@ function camClip(col,ox,oy,oz,ex,ey,ez){
  if(best<1){let s=max(.22,best-.35/max(.5,hypot(dx,dy,dz)));return [ox+dx*s,oy+dy*s,oz+dz*s]}
  return [ex,ey,ez]
 }
-function draw(o){
+function draw(o,ex,ey,s,c,f,aspect,far=145){
  g.bindBuffer(g.ARRAY_BUFFER,o.buf)
  for(let i=0;i<2;i++){g.enableVertexAttribArray(i);g.vertexAttribPointer(i,3,g.FLOAT,false,24,i*12)}
- g.drawArrays(g.TRIANGLES,0,o.n)
+ if(!o.chunks)return g.drawArrays(g.TRIANGLES,0,o.n)
+ let half=aspect/f,pad=hypot(1,half),drawn=0
+ for(let ch of o.chunks){
+ let dx=ch.x-ex,dy=ch.y-ey,fwd=s*dx+c*dy
+ if(fwd<-ch.r-1||fwd>far+ch.r)continue
+ if(abs(dx*c-dy*s)>max(0,fwd)*half+ch.r*pad+2)continue
+ g.drawArrays(g.TRIANGLES,ch.off,ch.n);drawn+=ch.n/3
+ }
+ window.__cull={drawn,total:o.n/3}
 }
 async function alley(){
  let parts=await Promise.all(Array.from({length:8},async(_,i)=>{let r=await fetch('ngo0'+i);if(!r.ok)throw Error('Tải cảnh thất bại');return r.arrayBuffer()}))
@@ -91,7 +119,7 @@ async function alley(){
  for(let j=0;j<3;j++)for(let i=0,u=0;i<n*3;i++){
  u+=v[j*n*3+i];a[i*6+j]=u/200;a[i*6+j+3]=rgb[3*Math.floor(i/3)+j]/255
  }
- return {mesh:buffer(a),col:collider(a)}
+ return {mesh:chunked(a),col:collider(a)}
 }
 function program(){
  let p=g.createProgram()
@@ -152,7 +180,7 @@ function frame(now){
  else{
  g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT)
  g.uniform3f(loc.eye,ex,ey,ez);g.uniform3f(loc.F,s*q,c*q,-p);g.uniform3f(loc.R,c*f/aspect,-s*f/aspect,0);g.uniform3f(loc.U,s*p*f,c*p*f,q*f)
- draw(scene.mesh)
+ draw(scene.mesh,ex,ey,s,c,f,aspect,scene===lane?95:145)
  draw(walker)}
  ui(x,y,yaw)
 }
@@ -187,6 +215,6 @@ try{
  if(g){loc=program();actor=g.createBuffer()}
  let [alleyData,points]=await Promise.all([alley(),fetch('path.json').then(r=>r.json())])
  lane={mesh:alleyData.mesh,col:alleyData.col,path:points,stops:[[0,'Đầu ngõ 82'],[42,'Ngã ba'],[71,'Cổng xanh'],[103,'Ô tô vàng'],[139,'Góc nhà 49'],[166,'Đường lát gạch'],[220,'Dây cờ'],[290,'Ra Trần Cung']]}
- city=build(box);let cityArr=new Float32Array(data);city.mesh=buffer(cityArr);city.col=collider(cityArr);data=[]
+ city=build(box);let cityArr=new Float32Array(data);city.mesh=chunked(cityArr);city.col=collider(cityArr);data=[]
  select(lane);start()
 }catch(e){msg.textContent=e.message+' · Thử tải lại trang';console.error(e)}
