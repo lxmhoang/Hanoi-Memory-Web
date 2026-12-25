@@ -96,18 +96,77 @@ controls.maxPolarAngle = Math.PI * 0.495;
 controls.minDistance = 0.5;
 controls.maxDistance = 32;
 
-// Lighting for reflective glass only (opaque street uses Cycles baked textures)
-scene.add(new THREE.HemisphereLight(0xdce8f5, 0x7c7468, 1.4));
-const sun = new THREE.DirectionalLight(0xffe4bd, 2.0);
+// Lighting for reflective glass & third-person walker (opaque street uses Cycles baked textures)
+scene.add(new THREE.HemisphereLight(0xdce8f5, 0x7c7468, 1.5));
+const sun = new THREE.DirectionalLight(0xffe4bd, 2.2);
 sun.position.set(12, 16, 10);
 scene.add(sun);
+
+// --- Third-person walker character (same red-hat & backpack design as walk.js) ---
+function createWalker() {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+
+  const M = hex => new THREE.MeshLambertMaterial({ color: hex });
+  const box = (w, h, d, hex, x = 0, y = 0, z = 0) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), M(hex));
+    m.position.set(x, y, z);
+    return m;
+  };
+
+  // Ground shadow
+  root.add(box(0.52, 0.012, 0.34, 0x3a3d42, 0, 0.008, 0));
+
+  // Torso, head, hair, red cap + visor, teal backpack + yellow stripe
+  body.add(box(0.36, 0.18, 0.23, 0x263449, 0, 0.84, 0));       // hips
+  body.add(box(0.40, 0.56, 0.26, 0xf8e5bf, 0, 1.13, 0));       // shirt
+  body.add(box(0.16, 0.14, 0.17, 0xd59666, 0, 1.43, 0));       // neck
+  body.add(box(0.29, 0.29, 0.29, 0xd59666, 0, 1.615, 0));      // head
+  body.add(box(0.31, 0.24, 0.24, 0x292127, 0, 1.67, -0.05));   // hair
+  body.add(box(0.33, 0.12, 0.34, 0xd64d30, 0, 1.77, 0));       // red cap
+  body.add(box(0.34, 0.035, 0.18, 0x9c3625, 0, 1.72, 0.18));   // visor (+Z is forward)
+  body.add(box(0.33, 0.43, 0.18, 0x155465, 0, 1.105, -0.195)); // backpack
+  body.add(box(0.27, 0.18, 0.055, 0x267784, 0, 1.015, -0.29)); // front pocket
+  body.add(box(0.26, 0.025, 0.015, 0xffbd5b, 0, 1.06, -0.32)); // yellow stripe
+  for (const s of [-1, 1]) {
+    body.add(box(0.05, 0.54, 0.29, 0x163e4a, s * 0.14, 1.15, 0)); // backpack straps
+    body.add(box(0.034, 0.04, 0.015, 0x382927, s * 0.07, 1.62, 0.15)); // eyes
+  }
+
+  // Articulated legs & arms pivoted at hip / shoulder
+  const legs = [];
+  const arms = [];
+  for (const s of [-1, 1]) {
+    const leg = new THREE.Group();
+    leg.position.set(s * 0.10, 0.82, 0);
+    leg.add(box(0.16, 0.40, 0.19, 0x263449, 0, -0.20, 0));
+    leg.add(box(0.145, 0.38, 0.165, 0x334660, 0, -0.56, 0));
+    leg.add(box(0.16, 0.12, 0.28, 0xf9f3df, 0, -0.76, 0.04));
+    body.add(leg);
+    legs.push(leg);
+
+    const arm = new THREE.Group();
+    arm.position.set(s * 0.26, 1.36, 0);
+    arm.add(box(0.13, 0.26, 0.18, 0xf8e5bf, 0, -0.13, 0));
+    arm.add(box(0.10, 0.40, 0.125, 0xd59666, 0, -0.44, 0.02));
+    body.add(arm);
+    arms.push(arm);
+  }
+  return { root, body, legs, arms };
+}
+
+const walker = createWalker();
+scene.add(walker.root);
 
 // Note: Blender (x, y, z) -> Three.js (x, z, -y).
 // Street runs from Blender y=0 (Three z=0) south to Blender y=-30 (Three z=+30).
 // East buildings are at Three x=+7.2; West campus is at Three x=-7.2.
-let dist = 0;
+let dist = 2.0;
 let auto = false;
 let keyDir = 0;
+let face = 1;
+let phase = 0;
 let last = performance.now();
 
 function setAuto(v) {
@@ -115,34 +174,45 @@ function setAuto(v) {
   playBtn.textContent = v ? 'Ⅱ Dừng' : '▶ Tự đi';
 }
 
-function moveTo(d, lookEast = false, lookWest = false) {
-  const delta = d - dist;
+function updateWalkerTransform(moving) {
+  walker.root.position.set(0, 0, dist);
+  walker.root.rotation.y = face < 0 ? Math.PI : 0;
+  const amp = moving ? 1 : 0;
+  walker.body.position.y = Math.abs(Math.sin(phase)) * 0.045 * amp;
+  const swing = Math.sin(phase) * 0.58 * amp;
+  walker.legs[0].rotation.x = swing;
+  walker.legs[1].rotation.x = -swing;
+  walker.arms[0].rotation.x = -swing * 0.85;
+  walker.arms[1].rotation.x = swing * 0.85;
+}
+
+function moveTo(d) {
+  const prev = dist;
   dist = Math.max(0, Math.min(30, d));
-  if (lookEast || lookWest) {
-    camera.position.set(lookEast ? -1.8 : 1.8, 1.85, dist);
-    controls.target.set(lookEast ? 7.0 : -6.8, 2.35, dist + 1.5);
-  } else {
-    camera.position.z += delta;
-    controls.target.z += delta;
-  }
+  const delta = dist - prev;
+  camera.position.z += delta;
+  controls.target.z += delta;
+  updateWalkerTransform(false);
   controls.update();
   seek.value = dist.toFixed(1);
   meter.textContent = `${Math.round(dist)} / 30 m`;
 }
 
 const PRESETS = [
-  { d: 3.5, pos: [-2.2, 1.9, 1.2], target: [6.8, 2.4, 4.5] },      // Nhật Motor & OI CÔNG
-  { d: 13.5, pos: [-2.2, 1.9, 12.0], target: [6.8, 2.8, 14.5] },  // 70 Phòng Khám Mắt & 68 Bim's Hair
-  { d: 25.5, pos: [-2.2, 1.9, 24.5], target: [6.8, 2.6, 27.5] },  // Ngọc Chiến & 64 Giày Việt / Viettel
-  { d: 26.5, pos: [2.2, 1.9, 25.0], target: [-6.8, 2.2, 27.5] },  // Viện KHCN XD & Phố Trần Cung
+  { d: 3.5, pos: [-2.4, 2.0, 0.0], target: [0.0, 1.45, 3.5] },     // Nhật Motor & OI CÔNG
+  { d: 13.5, pos: [-2.4, 2.0, 10.0], target: [0.0, 1.45, 13.5] }, // 70 Phòng Khám Mắt & 68 Bim's Hair
+  { d: 25.5, pos: [-2.4, 2.0, 22.0], target: [0.0, 1.45, 25.5] }, // Ngọc Chiến & 64 Giày Việt / Viettel
+  { d: 26.5, pos: [2.4, 2.0, 23.0], target: [0.0, 1.45, 26.5] },  // Viện KHCN XD & Phố Trần Cung
 ];
 
 function goPreset(i) {
   setAuto(false);
   const p = PRESETS[i];
   dist = p.d;
+  face = 1;
   camera.position.set(...p.pos);
   controls.target.set(...p.target);
+  updateWalkerTransform(false);
   controls.update();
   seek.value = dist.toFixed(1);
   meter.textContent = `${Math.round(dist)} / 30 m`;
@@ -209,9 +279,23 @@ window.addEventListener('resize', () => {
   last = now;
   const dir = keyDir || (auto ? 1 : 0);
   if (dir) {
-    const next = dist + dir * dt * 2.2;
-    moveTo(next);
+    const prev = dist;
+    dist = Math.max(0, Math.min(30, dist + dir * dt * 2.1));
+    const moved = dist - prev;
+    if (moved) {
+      face = Math.sign(moved);
+      phase += Math.abs(moved) * 4.2;
+      camera.position.z += moved;
+      controls.target.z += moved;
+      seek.value = dist.toFixed(1);
+      meter.textContent = `${Math.round(dist)} / 30 m`;
+      updateWalkerTransform(true);
+    } else {
+      updateWalkerTransform(false);
+    }
     if (dist >= 30 && auto) setAuto(false);
+  } else {
+    updateWalkerTransform(false);
   }
   controls.update();
   renderer.render(scene, camera);
