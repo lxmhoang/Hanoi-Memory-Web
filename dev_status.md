@@ -51,6 +51,46 @@ Nguồn Blender nằm ở [Hanoi-Memory](https://github.com/lxmhoang/Hanoi-Memor
 - Bản web hiện có 704.840 tam giác. Mỗi bản ghi geo gồm 15 float32 theo thứ tự ba đỉnh XYZ, pháp tuyến XYZ, màu RGB. Tọa độ tính bằng mét, Z hướng lên. Để đóng gói, làm tròn tọa độ nhân 200 thành int16 little-endian, lấy hiệu liên tiếp từng trục từ 0 trên toàn bộ các đỉnh, ghi hết X rồi Y rồi Z. Nối tiếp RGB uint8 từng tam giác. Hệ số sáng trước khi đổi màu sang byte là `clip(0.84 + 0.27 * dot(normal, [0.6,-0.25,0.78]), 0.62, 1.12)`. Nén gzip cả luồng rồi chia mỗi phần 270.000 byte. Hàm alley hiện đọc đúng 8 phần. Nếu số phần đổi, sửa bộ nạp và xóa phần dư trong bản build mới.
 - `path.json` lấy mỗi 4 dòng movieposes, giữ cả dòng cuối, làm tròn 4 chữ số thập phân. Mỗi điểm là `[x, y, yaw_radian, quãng_đường_tích_lũy_m]`. Hướng tiến là `[sin(yaw), cos(yaw)]`. Kiểm tra khoảng cách tăng dần, không trùng dòng cuối. Cập nhật lưới, đường và mốc cùng nhau.
 
+## Dựng từng nhà Việt Nam theo ảnh
+
+**Tái sử dụng cách dựng cấu kiện. Quyết định hình dáng và bố cục riêng cho từng căn.** Hai nhà cùng dùng cửa xếp vẫn có thể khác nhau ở độ lùi, bề rộng cửa, nhịp cột, vị trí cầu thang, ban công và phần cơi nới. Chỉ thay màu hoặc đổi ngẫu nhiên loại cửa sẽ làm mất những khác biệt này.
+
+### Quy trình cho một căn mới
+
+1. **Xác định đúng lô.** Ghi đoạn đường, bên trái/phải theo chiều đi, thứ tự căn, số nhà nếu đọc được và hai căn giáp ranh. Ghi mã lô hiện tại kèm ảnh hoặc sơ đồ đối chiếu riêng tư. Khi chia lại lô, kiểm tra lại mã trước khi gán dữ liệu.
+2. **Đọc ảnh.** Nếu có, dùng góc gần chính diện để chia các khoảng ngang và góc xiên để thấy chiều sâu. Ghi ngày, hướng nhìn và vật che khuất. Tách phần quan sát được, kích thước đo được, số ước lượng và phần chưa biết. Nếu thiếu thước chuẩn, giữ tỉ lệ tương đối và đánh dấu ước lượng. Không tự gán kích thước thật cho cửa từ một ảnh phối cảnh.
+3. **Dựng khối trước.** Đặt mốc ở nền sát mặt tiền, ghi chiều rộng lô, cao độ sàn từng tầng, độ lùi và phần nhô ra theo mét. Chia từng tầng riêng. Ví dụ tầng trệt có cửa xếp lệch phải và cửa sổ bên trái, tầng trên có thể là ban công kín chạy suốt chiều ngang. Không tự sao chép nhịp tầng trệt lên trên.
+4. **Chọn cách dựng.** Nếu hình dáng phù hợp với cấu kiện có sẵn, truyền kích thước, vị trí, số nhịp và vật liệu riêng. Nếu gặp lô vát, nhà có sân, tầng lệch hoặc khung sắt cơi nới, viết hàm riêng cho phần đó trong nguồn Blender. Vẫn có thể gọi lại hàm dựng cửa hay lan can bên trong. Chỉ đưa chi tiết thành cấu kiện chung khi có nhu cầu dùng lại.
+5. **Đối chiếu.** Đặt camera Blender gần góc ảnh gốc. So đường mái, mép tường chung, tỉ lệ cửa, ban công và đường chân tường trước khi thêm vết ố, gỉ, dây điện, biển số. Dùng góc xiên kiểm tra phần nhô ra. Kiểm tra cả hai căn kề để phát hiện thay đổi ngoài ý muốn.
+6. **Ghép vào tour.** Thay đúng mặt tiền nháp, kiểm tra không chồng mặt, hở tường, chắn đường hay xuyên camera. Đi qua từ hai hướng. Giữ bản nháp trong lịch sử Git để có thể hoàn tác. Ghi rõ mức đã hoàn thành trong Blender và trên web vì hai bản có thể khác nhau.
+
+### Chọn mức chi tiết theo nhu cầu
+
+Đây là thang lập kế hoạch cho từng căn. Web chưa tự đổi mức chi tiết theo khoảng cách.
+
+| Mức | Khi nào dùng | Dấu hiệu hoàn thành |
+|---|---|---|
+| LOD 0 | Tuyến mới chưa khảo sát | Có khối nháp giữ chỗ, đi qua được |
+| LOD 1 | Đã thấy tổng thể | Phân biệt được bề rộng, chiều cao, số tầng, mái và độ lùi |
+| LOD 2 | Đã thấy mặt tiền | Cửa, cửa sổ, ban công, mái che đặt đúng nhịp từng tầng |
+| LOD 3 | Căn có nét riêng | Dựng phần bất đối xứng, cơi nới, vật liệu và dấu hiệu nhận biết theo ảnh |
+| LOD 4 | Điểm cần xem gần như nhà 84 | Có chi tiết cơ khí, bề mặt cũ và ảnh đối chiếu nhiều góc. Kiểm tra hiệu năng trước khi đưa lên web |
+
+### Ví dụ thực tế và giới hạn mã hiện nay
+
+Trong repo Blender, `streets/ngo-82/facades.json` đã có hai căn mẫu. Đây là một mục hiện dùng, với kích thước ước lượng.
+
+```json
+{
+  "06-L-02": {"height_m": 9.6, "gate": "folding", "metal": "536a72", "wall": "ead9c9", "status": "estimated"}
+}
+```
+
+- `06-L-02` là đoạn 06, bên trái, căn thứ hai theo chiều dựng. Đây là mã lô kỹ thuật. Trong `tour.py`, nhà thường đọc `height_m`, `metal`, `wall` và `gate` (roller, panel, bars, folding). `status` ghi nguồn tin cậy cho người đọc. Mã lô không tồn tại hoặc đã dựng riêng có thể gây lỗi kiểm tra cuối file.
+- Chiều rộng, độ lùi và bố cục từng tầng chưa điều khiển được bằng JSON này. Muốn thêm, sửa cả phần đọc và dựng hình trong `tour.py`, giữ giá trị mặc định cho các căn cũ và thử thay một căn trước. Nếu chỉ có repo web, có thể sửa khối nháp ở `city.js`. Tệp này chưa đọc `facades.json`.
+- Nhà 84 dùng `house84.py` gọi `assets/folding_gate.py` với dữ liệu từ `84.json`. Cửa xếp hiện có 8 khoảng và ba dải tại 0,26 m, 1,08 m, 1,89 m. Muốn thử mắt cửa hẹp hơn, đổi riêng `gate.intervals` thành 10 trong bản thử, chạy `python3 build.py house`, so góc gần và góc xiên. Thay đổi này chỉ tác động cảnh nhà 84. Cửa folding của nhà thường có đường dựng riêng.
+- Bộ xuất hiện lấy hình học và màu cơ bản, bỏ qua các đối tượng ngoài MESH và FONT. Trước khi ghép nhà 84, kiểm tra các đường cong, vật liệu và chi tiết có thể mất. So bản web với ảnh Cycles để quyết định phần nào cần chuyển thành lưới hoặc dùng bản đơn giản hơn.
+
 ## Kiểm thử và việc còn mở
 
 Trên trang công khai đã thấy nhân vật trong ngõ bằng CPU, xác nhận Tự đi tăng quãng đường, chuyển đến Tô Hiệu ở 770 m và Hoàng Quốc Việt ở 2.582 m rồi trở về đầu ngõ. Chưa xác nhận WebGL 2 trên thiết bị thật hoặc Safari iPhone/MacBook.
