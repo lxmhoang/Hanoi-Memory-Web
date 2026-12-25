@@ -1,5 +1,5 @@
 import {build} from './city.js?v=2'
-const $=id=>document.getElementById(id),{sin,cos,PI,abs,min,max,atan2}=Math,clamp=(n,a,b)=>max(a,min(b,n)),view=$('view'),g=view.getContext('webgl2',{antialias:true,alpha:true}),msg=$('msg'),stop=$('stop'),seek=$('seek'),play=$('play')
+const $=id=>document.getElementById(id),{sin,cos,PI,abs,min,max,atan2,floor,hypot}=Math,clamp=(n,a,b)=>max(a,min(b,n)),view=$('view'),forceCpu=new URLSearchParams(location.search).has('cpu'),g=forceCpu?null:view.getContext('webgl2',{antialias:true,alpha:true}),msg=$('msg'),stop=$('stop'),seek=$('seek'),play=$('play')
 let data=[]
 function box(x,y,z,w,l,h,k,a=0,b=0){
  let c=cos(a),s=sin(a),p=[]
@@ -45,6 +45,40 @@ function buffer(a,buf=g?.createBuffer()){
  if(!g)return prepare(a)
  g.bindBuffer(g.ARRAY_BUFFER,buf);g.bufferData(g.ARRAY_BUFFER,a,g.STATIC_DRAW);return {buf,n:a.length/6}
 }
+function collider(a){
+ const cells=new Map()
+ for(let i=0;i<a.length;i+=18){
+ let z0=a[i+2],z1=a[i+8],z2=a[i+14]
+ if(max(z0,z1,z2)<.4||min(z0,z1,z2)>4)continue
+ let x0=a[i],x1=a[i+6],x2=a[i+12],y0=a[i+1],y1=a[i+7],y2=a[i+13]
+ let lx=min(x0,x1,x2),hx=max(x0,x1,x2),ly=min(y0,y1,y2),hy=max(y0,y1,y2)
+ if(hx-lx>24||hy-ly>24)continue
+ for(let cx=floor(lx/4),ex=floor(hx/4);cx<=ex;cx++)for(let cy=floor(ly/4),ey=floor(hy/4);cy<=ey;cy++){
+ let k=cx+4096*cy,list=cells.get(k);if(!list){list=[];cells.set(k,list)}list.push(i)
+ }
+ }
+ return {a,cells}
+}
+function camClip(col,ox,oy,oz,ex,ey,ez){
+ let dx=ex-ox,dy=ey-oy,dz=ez-oz,best=1,{a,cells}=col
+ for(let cx=floor(min(ox,ex)/4),mx=floor(max(ox,ex)/4);cx<=mx;cx++)for(let cy=floor(min(oy,ey)/4),my=floor(max(oy,ey)/4);cy<=my;cy++){
+ let list=cells.get(cx+4096*cy);if(!list)continue
+ for(let k=0;k<list.length;k++){
+ let i=list[k],ax=a[i],ay=a[i+1],az=a[i+2]
+ let e1x=a[i+6]-ax,e1y=a[i+7]-ay,e1z=a[i+8]-az,e2x=a[i+12]-ax,e2y=a[i+13]-ay,e2z=a[i+14]-az
+ let px=dy*e2z-dz*e2y,py=dz*e2x-dx*e2z,pz=dx*e2y-dy*e2x,det=e1x*px+e1y*py+e1z*pz
+ if(abs(det)<1e-6)continue
+ let inv=1/det,tx=ox-ax,ty=oy-ay,tz=oz-az,u=(tx*px+ty*py+tz*pz)*inv
+ if(u<0||u>1)continue
+ let qx=ty*e1z-tz*e1y,qy=tz*e1x-tx*e1z,qz=tx*e1y-ty*e1x,v=(dx*qx+dy*qy+dz*qz)*inv
+ if(v<0||u+v>1)continue
+ let t=(e2x*qx+e2y*qy+e2z*qz)*inv
+ if(t>.05&&t<best)best=t
+ }
+ }
+ if(best<1){let s=max(.22,best-.35/max(.5,hypot(dx,dy,dz)));return [ox+dx*s,oy+dy*s,oz+dz*s]}
+ return [ex,ey,ez]
+}
 function draw(o){
  g.bindBuffer(g.ARRAY_BUFFER,o.buf)
  for(let i=0;i<2;i++){g.enableVertexAttribArray(i);g.vertexAttribPointer(i,3,g.FLOAT,false,24,i*12)}
@@ -57,7 +91,7 @@ async function alley(){
  for(let j=0;j<3;j++)for(let i=0,u=0;i<n*3;i++){
  u+=v[j*n*3+i];a[i*6+j]=u/200;a[i*6+j+3]=rgb[3*Math.floor(i/3)+j]/255
  }
- return buffer(a)
+ return {mesh:buffer(a),col:collider(a)}
 }
 function program(){
  let p=g.createProgram()
@@ -73,7 +107,7 @@ function program(){
 let city,lane,scene,path,total,d=0,auto=false,key=0,rate=1,orbit=0,pitch=.17,phase=0,last=0,actor,loc,dirty=true,face=1
 const ctx=$('map').getContext('2d')
 function toggle(v){auto=v;play.textContent=v?'Ⅱ Dừng':'▶ Tự đi'}
-function jump(n){d=n;orbit=0;pitch=.17;face=1;dirty=true}
+function jump(n,reset=true){d=n;if(reset){orbit=0;pitch=.17}face=1;dirty=true}
 function select(s){
  scene=s;path=s.path;total=path.at(-1)[3];seek.max=total
  stop.replaceChildren(...s.stops.map(([v,k])=>new Option(k,v)))
@@ -100,45 +134,49 @@ function frame(now){
  requestAnimationFrame(frame)
  let dt=min(.25,(now-last)/1000);last=now
  if(!dirty&&!key&&!auto)return
- let step=(key||Number(auto))*dt*1.7*rate
- d=clamp(d+step,0,total);if(d>=total&&auto)toggle(false)
- if(step)face=Math.sign(step)
- phase+=Math.sign(step)*dt*min(12,7*rate)
- dirty=!!step
+ let step=(key||Number(auto))*dt*1.7*rate,prev=d
+ d=clamp(d+step,0,total);let moved=d-prev
+ if(d>=total&&auto)toggle(false)
+ if(moved)face=Math.sign(moved)
+ phase+=Math.sign(moved)*dt*min(12,7*rate)
+ dirty=!!moved
  let [x,y,a]=at(d)
  if(scene===city){
  let [u,v]=at(d-2),[r,t]=at(d+8);a=atan2(r-u,t-v)
  }
  let yaw=a+orbit,s=sin(yaw),c=cos(yaw),p=sin(pitch),q=cos(pitch),aspect=view.width/view.height,f=min(1.4,1.05+aspect*.24),dist=scene===city?3.7:3.28-1.65*abs(sin(orbit))
- let z=1.04+dist*(.15+pitch)
- data=[];person(x,y,a+(face<0?PI:0),phase,step?1:0)
+ let [ex,ey,ez]=camClip(scene.col,x,y,1.45,x-s*dist,y-c*dist,1.04+dist*(.15+pitch))
+ data=[];person(x,y,a+(face<0?PI:0),phase,moved?1:0)
  let walker=buffer(new Float32Array(data),actor)
- if(cpu)cpu([scene.mesh,walker],x-s*dist,y-c*dist,z,s,c,p,q,f)
+ if(cpu)cpu([scene.mesh,walker],ex,ey,ez,s,c,p,q,f)
  else{
  g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT)
- g.uniform3f(loc.eye,x-s*dist,y-c*dist,z);g.uniform3f(loc.F,s*q,c*q,-p);g.uniform3f(loc.R,c*f/aspect,-s*f/aspect,0);g.uniform3f(loc.U,s*p*f,c*p*f,q*f)
+ g.uniform3f(loc.eye,ex,ey,ez);g.uniform3f(loc.F,s*q,c*q,-p);g.uniform3f(loc.R,c*f/aspect,-s*f/aspect,0);g.uniform3f(loc.U,s*p*f,c*p*f,q*f)
  draw(scene.mesh)
  draw(walker)}
  ui(x,y,yaw)
 }
-function resize(){let k=g?min(1.6,devicePixelRatio):min(1,920/max(innerWidth,innerHeight));view.width=innerWidth*k;view.height=innerHeight*k;g?.viewport(0,0,view.width,view.height);dirty=true}
+function resize(){let k=g?min(1.6,devicePixelRatio):min(1,920/max(innerWidth,innerHeight));view.width=max(1,Math.round(innerWidth*k));view.height=max(1,Math.round(innerHeight*k));g?.viewport(0,0,view.width,view.height);dirty=true}
 function move(v){key=v;toggle(false);dirty=true}
 function start(){
  $('lane').onclick=()=>select(lane);$('city').onclick=()=>select(city)
  $('rate').onclick=e=>{rate=rate===1?2:rate===2?5:1;e.target.textContent=rate+'×'}
  $('home').onclick=()=>{orbit=0;pitch=.17;dirty=true}
  play.onclick=()=>{if(d===total)jump(0);toggle(!auto)}
- stop.onchange=()=>{jump(+stop.value);stop.blur()};seek.oninput=()=>jump(+seek.value)
+ stop.onchange=()=>{jump(+stop.value);stop.blur()};seek.oninput=()=>jump(+seek.value,false)
  for(let [i,b] of [...$('pad').children].entries()){
  b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);move(i?-1:1)}
  b.onlostpointercapture=b.onpointercancel=b.onpointerup=()=>move(0)
  b.oncontextmenu=e=>e.preventDefault()
  }
- let keys={w:1,s:-1,ArrowUp:1,ArrowDown:-1}
- window.onkeydown=e=>{if(e.target===stop||$('gallery').open)return;if(keys[e.key]){e.preventDefault();move(keys[e.key])}}
- window.onkeyup=e=>{if(keys[e.key])move(0)};window.onblur=()=>move(0)
- view.onpointerdown=e=>{view.setPointerCapture(e.pointerId);let x=e.clientX,y=e.clientY
- view.onpointermove=t=>{if(!view.hasPointerCapture(t.pointerId))return;orbit-=(t.clientX-x)*.008;pitch=clamp(pitch+(t.clientY-y)*.004,-.12,.65);x=t.clientX;y=t.clientY;dirty=true}}
+ let keys={w:1,s:-1,ArrowUp:1,ArrowDown:-1},held=new Set(),syncKey=()=>{let v=0;for(let k of held)v=keys[k];move(v)}
+ window.onkeydown=e=>{if(e.target===stop||$('gallery').open)return;let k=e.key.length===1?e.key.toLowerCase():e.key;if(keys[k]){e.preventDefault();held.add(k);syncKey()}}
+ window.onkeyup=e=>{let k=e.key.length===1?e.key.toLowerCase():e.key;if(held.delete(k))syncKey()}
+ window.onblur=()=>{held.clear();move(0)}
+ let drag=null,px=0,py=0
+ view.onpointerdown=e=>{if(drag!==null)return;drag=e.pointerId;view.setPointerCapture(drag);px=e.clientX;py=e.clientY}
+ view.onpointermove=e=>{if(e.pointerId!==drag)return;orbit-=(e.clientX-px)*.008;pitch=clamp(pitch+(e.clientY-py)*.004,-.12,.65);px=e.clientX;py=e.clientY;dirty=true}
+ view.onpointerup=view.onpointercancel=view.onlostpointercapture=e=>{if(e.pointerId===drag)drag=null}
  window.onresize=resize;resize();msg.hidden=true;requestAnimationFrame(frame)
 }
 const buttons=[...$('gallery').querySelectorAll('button')]
@@ -147,8 +185,8 @@ buttons.forEach((b,i)=>b.onclick=()=>{if(i===3)return $('gallery').close()
 $('house').onclick=()=>{move(0);buttons[0].click();$('gallery').showModal()}
 try{
  if(g){loc=program();actor=g.createBuffer()}
- let [mesh,points]=await Promise.all([alley(),fetch('path.json').then(r=>r.json())])
- lane={mesh,path:points,stops:[[0,'Đầu ngõ 82'],[42,'Ngã ba'],[71,'Cổng xanh'],[103,'Ô tô vàng'],[139,'Góc nhà 49'],[166,'Đường lát gạch'],[220,'Dây cờ'],[290,'Ra Trần Cung']]}
- city=build(box);city.mesh=buffer(new Float32Array(data));data=[]
+ let [alleyData,points]=await Promise.all([alley(),fetch('path.json').then(r=>r.json())])
+ lane={mesh:alleyData.mesh,col:alleyData.col,path:points,stops:[[0,'Đầu ngõ 82'],[42,'Ngã ba'],[71,'Cổng xanh'],[103,'Ô tô vàng'],[139,'Góc nhà 49'],[166,'Đường lát gạch'],[220,'Dây cờ'],[290,'Ra Trần Cung']]}
+ city=build(box);let cityArr=new Float32Array(data);city.mesh=buffer(cityArr);city.col=collider(cityArr);data=[]
  select(lane);start()
 }catch(e){msg.textContent=e.message+' · Thử tải lại trang';console.error(e)}
