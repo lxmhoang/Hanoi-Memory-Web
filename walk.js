@@ -215,7 +215,7 @@ try{
  if(g){loc=program();actor=g.createBuffer()}
  let [alleyArr,tcArr,points]=await Promise.all([
   unpack(Array.from({length:8},(_,i)=>'ngo0'+i)),
-  fetch('trancung.json?v=1').then(r=>r.json()).then(m=>unpack(m.parts)),
+  fetch('trancung.json?v=2').then(r=>r.json()).then(m=>unpack(m.parts)),
   fetch('path.json').then(r=>r.json())
  ])
  lane={mesh:chunked(alleyArr),col:collider(alleyArr),path:points,stops:[[0,'Đầu ngõ 82'],[42,'Ngã ba'],[71,'Cổng xanh'],[103,'Ô tô vàng'],[139,'Góc nhà 49'],[166,'Đường lát gạch'],[220,'Dây cờ'],[290,'Ra Trần Cung']]}

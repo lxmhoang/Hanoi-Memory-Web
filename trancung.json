@@ -1,7 +1,10 @@
 {
   "parts": [
-    "trancung00"
+    "trancung00",
+    "trancung01",
+    "trancung02",
+    "trancung03"
   ],
-  "triangles": 44244,
-  "bytes": 228231
+  "triangles": 132738,
+  "bytes": 996182
 }
