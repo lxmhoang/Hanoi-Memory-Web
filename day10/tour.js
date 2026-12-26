@@ -38,7 +38,7 @@ function person(x,y,a,t,m){
  add(i*.255,-.21*sin(b),h+.52-.21*cos(b),.10,.125,-.415,skin,-b+.19)
  }
 }
-import {prepare,software} from './lit-cpu.js'
+import {prepare,software} from './lit-cpu.js?v=morning'
 const cpu=g?null:software(view)
 function buffer(a,buf=g?.createBuffer()){
  if(!g)return prepare(a)
@@ -128,7 +128,7 @@ async function loadBake(){
   if(!r.ok)throw Error(prefix+i)
   return r.arrayBuffer()
  }))
- const [data,tiles]=await Promise.all([parts('gain',2),parts('sun',6)])
+ const [data,tiles]=await Promise.all([parts('mornGain',2),parts('mornTile',6)])
  const info=await new Response(new Blob(data).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
  const img=new Image(),src=URL.createObjectURL(new Blob(tiles,{type:'image/webp'}))
  try{img.src=src;await img.decode()}finally{URL.revokeObjectURL(src)}
@@ -186,15 +186,15 @@ function program(){
    vec3 v=fract(world*vec3(137.23,153.47,189.91));
    v+=dot(v,v.yzx+19.19);
    float grain=fract((v.x+v.y)*v.z)-.5;
-   rgb+=grain*.055*(1.-smoothstep(3.,12.,depth));
+   rgb+=grain*.038*(1.-smoothstep(3.,12.,depth));
    if(world.z<.03){
     vec2 uv=(world.xy-vec2(walker,-2.18))/vec2(.34,.235);
     rgb*=1.-.55*exp(-dot(uv,uv));
-    uv=(world.xy-vec2(walker+.28,-2.53))/vec2(.53,.56);
+    uv=(world.xy-vec2(walker+.46,-2.04))/vec2(.63,.32);
     rgb*=1.-.23*exp(-dot(uv,uv));
    }
   }
-  outColor=vec4(mix(rgb,vec3(.87,.91,.95),smoothstep(4.,82.,depth)*.86),1.);
+  outColor=vec4(rgb,1.);
  }`]]){
  let sh=g.createShader(type);g.shaderSource(sh,'#version 300 es\n'+src);g.compileShader(sh);if(!g.getShaderParameter(sh,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(sh));g.attachShader(p,sh)
  }
@@ -281,6 +281,7 @@ async function enter(side){
  }catch(e){msg.textContent='Chưa tải được mô hình. Nhấn Đi bộ 3D để thử lại.';console.error(e)}
  finally{loading=false}
 }
+let lastHorizon
 function frame(now){
  requestAnimationFrame(frame)
  let dt=min(.2,(now-last)/1000);last=now
@@ -292,6 +293,9 @@ function frame(now){
  dirty=d!==old
  let i=current();stop.selectedIndex=i;$('name').textContent=names[i];seek.value=d;$('meter').textContent=Math.round(d)+' m'
  let aspect=view.width/view.height,yaw=(inspect?(right?PI+.095:.13):PI/2)+orbit,s=sin(yaw),c=cos(yaw),p=sin(pitch),q=cos(pitch),f=inspect?min(1.62,8.3*aspect/widths[i]):min(1.4,1.05+aspect*.24)
+ // Follow camera elevation so the horizon remains below the blue sky.
+ const horizon=Math.round(50-50*f*p/q)
+ if(horizon!==lastHorizon){view.style.setProperty('--horizon',horizon+'%');lastHorizon=horizon}
  let y=-2.18,dist=3.84,ex,ey,ez
  if(inspect){ex=d-s*4.38;ey=right?-4.84+max(.38,-c*4.38):-max(.38,c*4.38);ez=1.72}
  else [ex,ey,ez]=camClip(col,d,y,1.38,d-s*dist,y-c*dist,1.08+dist*(.18+pitch))
@@ -303,7 +307,7 @@ function frame(now){
  else{
  g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT)
  g.uniform1f(loc.walker,inspect?-99:d);g.uniform3f(loc.eye,ex,ey,ez);g.uniform3f(loc.F,s*q,c*q,-p);g.uniform3f(loc.R,c*f/aspect,-s*f/aspect,0);g.uniform3f(loc.U,s*p*f,c*p*f,q*f)
- for(let o of objs)draw(o,ex,ey,s,c,f,aspect,90)
+ for(let o of objs)draw(o,ex,ey,s,c,f,aspect,120)
  }
 }
 function move(v){held=v;toggle(false);dirty=true}

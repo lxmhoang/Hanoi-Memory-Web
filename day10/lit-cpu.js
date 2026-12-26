@@ -47,7 +47,7 @@ export function software(canvas){
  let points=new Float64Array(9),out=new Float64Array(12)
  for(let {a,cells} of objects)for(let cell of cells){
  let dx=cell.x-X,dy=cell.y-Y,d=s*dx+c*dy
- if(d< -cell.r-2||d>95+cell.r||Math.abs(dx*c-dy*s)>Math.max(0,d)*w/(F*1.6)+cell.r*2.6+5)continue
+ if(d< -cell.r-2||d>120+cell.r||Math.abs(dx*c-dy*s)>Math.max(0,d)*w/(F*1.6)+cell.r*2.6+5)continue
  for(let i of cell.ids){
  let count=0
  for(let j=0;j<3;j++){
