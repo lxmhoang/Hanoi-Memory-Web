@@ -6,8 +6,12 @@ let start=0,end=loop,stops=alleyStops
 let direction=1,streetMeshes=[],colliders=[],turn=0
 const $=id=>document.getElementById(id),{sin,cos,PI,abs,min,max,atan2,floor,hypot}=Math,clamp=(n,a,b)=>max(a,min(b,n)),view=$('view'),forceCpu=new URLSearchParams(location.search).has('cpu'),g=forceCpu?null:view.getContext('webgl2',{antialias:true,alpha:true}),msg=$('msg'),stop=$('stop'),seek=$('seek'),play=$('play')
 // One viewer, independent facade choices for the two detailed walks.
-const shopEnd=loop-approachStart,shopStart=shopEnd-30
-const shopStops=['Nhật Motor','Cửa cuốn','Phòng khám','Tiệm tóc','Sửa xe','Vàng bạc','Giày Việt'].map((name,i)=>[name,shopStart+[0,6.5,10.5,14.5,18.5,22.5,26.5][i]])
+const shopStart=loop-approachStart-30,shopEnd=allStops.find(([n])=>n==='Nguyễn Phong Sắc')[1]
+const shopStops=[['Cửa ngõ 82',0],['Dãy tạp hóa',4],['Phòng khám mắt',20],['Tiệm bánh',28],
+ ['Dãy nhà bên phải',53,1],['Góc cà phê',65],['Qua ngã ba',77],['Dãy hàng ăn',84],
+ ['Số 36',92],['Hàng quán bên phải',114,1],['Photo và phở bò',116],['Hàng rào',145],
+ ['Dãy phố đối diện',158,1],['Hàng cây',168],['Trạm xăng',192],
+ ['Hoàng Quốc Việt · Nguyễn Phong Sắc',shopEnd-shopStart,0]].map(([name,m,side=-1])=>[name,shopStart+m,side])
 const legacy=[],modes={alley:'art',shops:'art'}
 const layers={},pending=new Set(),failed=new Set()
 let tour='alley'
@@ -33,7 +37,7 @@ async function showArt(mode){
    const surfaces=await (await import('./alley-ai.js?v=1')).skins()
    layers.alley=surfaces.map(streetMesh)
   }else if(key==='art'){
-   layers.art=streetMesh(await (await import('./frontage.js')).frontage())
+   layers.art=(await (await import('./tran-ai.js?v=tcai1')).surfaces()).map(streetMesh)
   }else{
    const [a,light]=await Promise.all([unpack(['shopGeo0.bin'],250),loadBake('shop')])
    applyBake(a,light,true)
@@ -236,7 +240,7 @@ function program(){
  void main(){vec3 v=pos-eye;float d=dot(v,F);gl_Position=vec4(dot(v,R),dot(v,U),1.0006*d-.10,d);
  color=col;world=pos;depth=d;}`],[g.FRAGMENT_SHADER,`precision highp float;
  in vec3 color;in vec3 world;in float depth;
- uniform sampler2D atlas;uniform vec2 walker;
+ uniform vec3 eye;uniform sampler2D atlas;uniform vec2 walker;
  out vec4 outColor;
  void main(){
   vec3 rgb=color;
@@ -246,7 +250,26 @@ function program(){
    v+=dot(v,v.yzx+19.19);
    float grain=fract((v.x+v.y)*v.z)-.5;
    rgb+=grain*.038*(1.-smoothstep(3.,12.,depth));
-   if(world.z<.03){
+   if(color.b < -1.5){
+    // Height and roughness estimates from local albedo. Fade detail in the distance.
+    vec2 stepUV=1./vec2(textureSize(atlas,0));
+    vec3 luma=vec3(.2126,.7152,.0722);
+    float L=dot(rgb,luma);
+    vec2 slope=vec2(dot(texture(atlas,color.rg+vec2(stepUV.x,0.)).rgb,luma),
+                    dot(texture(atlas,color.rg+vec2(0.,stepUV.y)).rgb,luma))-L;
+    vec3 N=normalize(vec3(-slope*1.35,1.));
+    vec3 sun=normalize(vec3(.52,.33,.83));
+    float rough=clamp(.84-.24*L,.54,.91);
+    float relief=dot(N,sun)-sun.z;
+    float spec=pow(max(0.,dot(N,normalize(sun+normalize(eye-world)))),14.)*(1.-rough);
+    float edge=abs(world.x+(world.y< -40.25?5.85:7.2));
+    float shade=smoothstep(3.8,7.3,edge);
+    float leaves=sin(world.y*1.38+world.x)*sin(world.x*1.8-world.y*.9)+
+      .46*sin(world.y*6.3+world.x*4.)*sin(world.x*5.9-world.y*4.2);
+    rgb*=1.06-.21*shade-.14*smoothstep(.18,.72,leaves)*smoothstep(1.,5.,edge);
+    rgb+=(rgb*relief+.17*spec)*(1.-smoothstep(4.,20.,depth));
+   }
+   if(world.z<.03||color.b < -1.5){
     vec2 uv=(world.xy-walker)/vec2(.34,.235);
     rgb*=1.-.55*exp(-dot(uv,uv));
     uv=(world.xy-(walker+vec2(.46,-.14)))/vec2(.63,.32);
@@ -528,7 +551,7 @@ function frame(now){
  if(tour==='shops'&&modes.shops==='model'&&layers.model)objs.push(layers.model)
  else{
   objs.push(...legacy)
-  if(tour==='shops'&&modes.shops==='art'&&layers.art)objs.push(layers.art)
+  if(tour==='shops'&&modes.shops==='art'&&layers.art)objs.push(...layers.art)
  }
  if(!inspect){
  data=[];person(x,y,heading+(face===1?0:PI),phase,held||d!==old?1:0);objs.push(buffer(new Float32Array(data),actor))
@@ -573,7 +596,7 @@ stop.onchange=()=>{leaveFree()
  const road=stop.value.startsWith('s')
  d=road?stops[+stop.value.slice(1)][1]:centers[+stop.value]
  move(0);turn=0;setDirection(1);camera(!road)
- if(tour==='shops'){orbit=-1.24;pitch=-.12}
+ if(tour==='shops'){orbit=stops[+stop.value.slice(1)][2]*1.28;pitch=.018}
  stop.blur()}
 seek.min=0;seek.oninput=()=>{leaveFree();if(tour!=='shops')camera(false);move(0);d=clamp(start+Number(seek.value),start,end)}
 for(let [i,b] of [...$('pad').children].entries()){
@@ -612,7 +635,7 @@ function configure(id){
 function choose(id,station){
  configure(id)
  enter(false,station??start)
- if(id==='shops'){orbit=-1.03;pitch=-.09}
+ if(id==='shops'){orbit=-1.02;pitch=.035}
  if(loaded)showArt(modes[id])
 }
 for(const id of Object.keys(routes))$(id).onclick=()=>{
