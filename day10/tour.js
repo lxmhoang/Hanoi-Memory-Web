@@ -5,6 +5,8 @@ const lakeStops=[['Trần Cung · đầu ngõ 82',loop],...allStops.filter(([,m]
 let start=0,end=loop,stops=alleyStops
 let direction=1,streetMeshes=[],colliders=[],turn=0
 const $=id=>document.getElementById(id),{sin,cos,PI,abs,min,max,atan2,floor,hypot}=Math,clamp=(n,a,b)=>max(a,min(b,n)),view=$('view'),forceCpu=new URLSearchParams(location.search).has('cpu'),g=forceCpu?null:view.getContext('webgl2',{antialias:true,alpha:true}),msg=$('msg'),stop=$('stop'),seek=$('seek'),play=$('play')
+const photoTrial=new URLSearchParams(location.search).has('photo30')
+let photoLayer,withPhoto=true
 let data=[]
 function box(x,y,z,w,l,h,k,a=0,b=0){
  let c=cos(a),s=sin(a),p=[]
@@ -413,6 +415,7 @@ async function enter(side,from=null){
  }
  const draft=new Float32Array(data);data=[]
  for(const part of [rest,boulevard(tc),draft]){streetMeshes.push(chunked(part));colliders.push(collider(part))}
+ if(photoTrial)photoLayer=streetMesh(await (await import('./frontage.js')).frontage())
  loaded=true;resize();msg.hidden=true;requestAnimationFrame(frame)
  }catch(e){msg.textContent='Chưa tải được mô hình. Chọn lại vòng đi bộ để thử lại.';console.error(e)}
  finally{loading=false}
@@ -449,6 +452,7 @@ function frame(now){
  else if(inspect){ex=d-s*4.38;ey=right?-4.84+max(.38,-c*4.38):-max(.38,c*4.38);ez=1.72}
  else [ex,ey,ez]=clipAll(x,y,x-s*dist,y-c*dist,1.08+dist*(.18+pitch))
  let objs=[mesh,...streetMeshes]
+ if(photoTrial&&withPhoto&&photoLayer)objs.push(photoLayer)
  if(!inspect){
  data=[];person(x,y,heading+(face===1?0:PI),phase,held||d!==old?1:0);objs.push(buffer(new Float32Array(data),actor))
  }
@@ -533,7 +537,32 @@ function switchTo(lake){
 }
 $('alley').onclick=()=>switchTo(false)
 $('lake').onclick=()=>switchTo(true)
+function trial(){
+ selectRow(false,true)
+ const exit=loop-approachStart
+ start=exit-30;end=exit
+ stops=['Nhật Motor','Cửa cuốn','Phòng khám','Tiệm tóc','Sửa xe','Vàng bạc','Giày Việt'].map((name,i)=>[name,start+[0,6.5,10.5,14.5,18.5,22.5,26.5][i]])
+ stop.replaceChildren()
+ stops.forEach(([n,m],i)=>stop.add(new Option(n,'s'+i)))
+ seek.max=30
+ const original=$('alley'),photo=$('lake')
+ function change(on){
+  withPhoto=on;dirty=true
+  original.setAttribute('aria-pressed',String(!on));photo.setAttribute('aria-pressed',String(on))
+ }
+ original.textContent='Bản gốc';photo.textContent='Dán ảnh AI'
+ original.onclick=()=>change(false);photo.onclick=()=>change(true)
+ change(true)
+ enter(false,start)
+ orbit=-1.03;pitch=-.09
+ stop.onchange=()=>{
+  leaveFree();move(0);setDirection(1);camera(false)
+  d=stops[stop.selectedIndex][1];orbit=-1.24;pitch=-.12;stop.blur()
+ }
+ seek.oninput=()=>{leaveFree();move(0);d=start+Number(seek.value)}
+}
 function openLink(){
+ if(photoTrial)return trial()
  const hash=location.hash
  if(hash==='#lane-walk')choose(false,84)
  else if(hash==='#bend-walk')choose(false,53.3)
