@@ -13,7 +13,7 @@ export function prepare(a){
 }
 export function software(canvas){
  const ctx=canvas.getContext('2d')
- let w,h,pic,pixels,depth,uv=new Float64Array(8),atlas
+ let size,w,h,pic,pixels,depth,uv=new Float64Array(8),atlas
  return function render(objects,X,Y,Z,s,c,p,q,f){
  atlas=render.atlas
  if(w!==canvas.width||h!==canvas.height){
@@ -38,14 +38,15 @@ export function software(canvas){
  if(k!==-1)pixels[j]=k
  else{
   const A=(1-u-v)*az/z,B=u*bz/z,C=v*cz/z
-  const tx=(A*uv[0]+B*uv[J-2]+C*uv[J])*3072,ty=(A*uv[1]+B*uv[J-1]+C*uv[J+1])*3072
-  pixels[j]=atlas[(ty|0)*3072+(tx|0)]
+  const tx=(A*uv[0]+B*uv[J-2]+C*uv[J])*size,ty=(A*uv[1]+B*uv[J-1]+C*uv[J+1])*size
+  pixels[j]=atlas[((ty|0)+size)%size*size+((tx|0)+size)%size]
  }}
  }
  }
  }
  let points=new Float64Array(9),out=new Float64Array(12)
- for(let {a,cells} of objects)for(let cell of cells){
+ for(let {a,cells,texture,size:width} of objects)for(let cell of cells){
+ atlas=texture||render.atlas;size=width||3072
  let dx=cell.x-X,dy=cell.y-Y,d=s*dx+c*dy
  if(d< -cell.r-2||d>120+cell.r||Math.abs(dx*c-dy*s)>Math.max(0,d)*w/(F*1.6)+cell.r*2.6+5)continue
  for(let i of cell.ids){

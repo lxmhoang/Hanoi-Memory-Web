@@ -1,3 +1,6 @@
+import {street,route,start,end,openMouth} from './junction.js?v=join1'
+let direction=1,streetMeshes=[],colliders=[],turn=0
+const stops=[['Trần Cung · 30 m',start],['Trần Cung · 15 m',start+15],['Cửa ngõ 82',0]]
 const $=id=>document.getElementById(id),{sin,cos,PI,abs,min,max,atan2,floor,hypot}=Math,clamp=(n,a,b)=>max(a,min(b,n)),view=$('view'),forceCpu=new URLSearchParams(location.search).has('cpu'),g=forceCpu?null:view.getContext('webgl2',{antialias:true,alpha:true}),msg=$('msg'),stop=$('stop'),seek=$('seek'),play=$('play')
 let data=[]
 function box(x,y,z,w,l,h,k,a=0,b=0){
@@ -38,7 +41,7 @@ function person(x,y,a,t,m){
  add(i*.255,-.21*sin(b),h+.52-.21*cos(b),.10,.125,-.415,skin,-b+.19)
  }
 }
-import {prepare,software} from './lit-cpu.js?v=morning'
+import {prepare,software} from './lit-cpu.js?v=join1'
 const cpu=g?null:software(view)
 function buffer(a,buf=g?.createBuffer()){
  if(!g)return prepare(a)
@@ -99,6 +102,7 @@ function camClip(col,ox,oy,oz,ex,ey,ez){
  return [ex,ey,ez]
 }
 function draw(o,ex,ey,s,c,f,aspect,far=145){
+ g.bindTexture(g.TEXTURE_2D,o.tex||alleyTex)
  g.bindBuffer(g.ARRAY_BUFFER,o.buf)
  for(let i=0;i<2;i++){g.enableVertexAttribArray(i);g.vertexAttribPointer(i,3,g.FLOAT,false,24,i*12)}
  if(!o.chunks)return g.drawArrays(g.TRIANGLES,0,o.n)
@@ -135,12 +139,13 @@ async function loadBake(){
  if(img.width!==3072||img.height!==3072)throw Error('Atlas')
  return {info,img}
 }
+let alleyTex
 function applyBake(a,{info,img}){
  const count=a.length/18
  if(count!==720656||info.byteLength!==count+8527*20)throw Error('Geometry version')
  const gain=new Uint8Array(info,0,count),rects=new Int32Array(info,count)
  if(g){
-  const tex=g.createTexture()
+  const tex=g.createTexture();alleyTex=tex
   g.bindTexture(g.TEXTURE_2D,tex)
   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE)
   g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE)
@@ -177,7 +182,7 @@ function program(){
  void main(){vec3 v=pos-eye;float d=dot(v,F);gl_Position=vec4(dot(v,R),dot(v,U),1.0006*d-.10,d);
  color=col;world=pos;depth=d;}`],[g.FRAGMENT_SHADER,`precision highp float;
  in vec3 color;in vec3 world;in float depth;
- uniform sampler2D atlas;uniform float walker;
+ uniform sampler2D atlas;uniform vec2 walker;
  out vec4 outColor;
  void main(){
   vec3 rgb=color;
@@ -188,9 +193,9 @@ function program(){
    float grain=fract((v.x+v.y)*v.z)-.5;
    rgb+=grain*.038*(1.-smoothstep(3.,12.,depth));
    if(world.z<.03){
-    vec2 uv=(world.xy-vec2(walker,-2.18))/vec2(.34,.235);
+    vec2 uv=(world.xy-walker)/vec2(.34,.235);
     rgb*=1.-.55*exp(-dot(uv,uv));
-    uv=(world.xy-vec2(walker+.46,-2.04))/vec2(.63,.32);
+    uv=(world.xy-(walker+vec2(.46,-.14)))/vec2(.63,.32);
     rgb*=1.-.23*exp(-dot(uv,uv));
    }
   }
@@ -232,6 +237,7 @@ function selectRow(value,first=false){
  $('right').setAttribute('aria-pressed',String(right))
  $('strip').replaceChildren()
  stop.replaceChildren()
+ stops.forEach(([label],j)=>stop.add(new Option(label,'s'+j)))
  names.forEach((name,i)=>{
  let b=document.createElement('button');b.setAttribute('aria-label',name);b.innerHTML='<img alt="" src="'+url(i)+'"><span>'+nums(i)+'</span>';b.onclick=()=>show(i);$('strip').append(b)
  if(i<10)stop.add(new Option(nums(i)+' · '+name,i))
@@ -252,7 +258,7 @@ function resize(){
  let k=g?min(1.65,devicePixelRatio):min(1,900/max(innerWidth,innerHeight))
  view.width=Math.round(innerWidth*k);view.height=Math.round(innerHeight*k);g?.viewport(0,0,view.width,view.height);dirty=true
 }
-function camera(side){inspect=side;orbit=0;pitch=side?-.16:.14;dirty=true;$('home').textContent=side?'Theo người':'Nhìn nhà'}
+function camera(side){turn=0;inspect=side;orbit=0;pitch=side?-.16:.14;dirty=true;$('home').textContent=side?'Theo người':'Nhìn nhà'}
 function setMode(v){
  active=v;held=0;toggle(false)
  for(let id of ['controls','pad','view'])$(id).hidden=!v
@@ -260,24 +266,71 @@ function setMode(v){
  $('gallery').setAttribute('aria-pressed',String(!v));$('walk').setAttribute('aria-pressed',String(v))
  msg.hidden=!v||loaded;dirty=true
 }
-function current(){return edges.findLastIndex(x=>x<=d)}
-async function enter(side){
+function current(){return max(0,edges.findLastIndex(x=>x<=d))}
+function streetMesh({a,img}){
+ const obj=chunked(a)
+ if(g){
+  obj.tex=g.createTexture();g.bindTexture(g.TEXTURE_2D,obj.tex)
+  g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,img)
+  g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR)
+  g.generateMipmap(g.TEXTURE_2D)
+ }else{
+  const tile=document.createElement('canvas');tile.width=img.width;tile.height=img.height
+  const ctx=tile.getContext('2d');ctx.drawImage(img,0,0)
+  obj.texture=new Uint32Array(ctx.getImageData(0,0,img.width,img.height).data.buffer)
+  obj.size=img.width;tile.width=tile.height=1
+ }
+ return obj
+}
+function corner(){
+ data=[]
+ // Pavement return and end wall behind the alley's first facade.
+ box(-1.25,19,0,2.5,38,.15,0xb2a998)
+ box(.13,1.82,0,.22,3.58,3.21,0xe9dfc7)
+ box(.99,2.38,3.21,.17,2.22,4.02,0xe8dbbc)
+ box(-7,37,0,28,1,10,0xc6c6ba)
+ box(-7,-64,0,28,1,10,0xced1c5)
+ // Continue the existing campus fence on the far side of the junction.
+ box(-14.13,9,0,.22,24,.59,0x9b9b89)
+ for(let i=0;i<15;i++){
+  box(-14.1,-2.7+i*1.64,.55,.26,.24,1.69,0xd1ceba)
+  for(let j=1;j<11;j++)box(-14.05,-2.7+i*1.64+j*.149,.53,.045,.044,1.52,0x365546)
+ }
+ for(const z of [.64,1.79,2])box(-14.06,9,z,.085,24,.06,0x446353)
+ return new Float32Array(data)
+}
+function setDirection(dir){
+ direction=dir;face=dir
+ $('reverse').textContent=dir===1?'↶ Quay lại':'↷ Quay lại'
+ $('reverse').title=dir===1?'Đi về phía Nguyễn Phong Sắc':'Đi vào ngõ 82'
+}
+function clipAll(x,y,ex,ey,ez){
+ for(const c of colliders)[ex,ey,ez]=camClip(c,x,y,1.38,ex,ey,ez)
+ return [ex,ey,ez]
+}
+async function enter(side,from=null){
  if(side&&index<10)d=centers[index]
  else d=index<10?max(2,centers[index]-2):along()[index-10]
- face=1;camera(side&&index<10)
+ if(from!==null)d=from
+ setDirection(from===0?-1:1);turn=0;camera(side&&index<10)
  if(side&&index>=10){orbit=(right?[.44,2.6]:[-.44,-.63,-2.56])[index-10];pitch=-.08}
  setMode(true)
  if(loaded||loading)return
- msg.textContent='Đang tải dãy nhà 3D…';loading=true
+ msg.textContent='Đang tải Trần Cung và ngõ 82…';loading=true
  try{
  if(g){loc=program();actor=g.createBuffer()}
  const baking=loadBake().catch(e=>{console.warn(e);return null})
- let arr=await unpack(Array.from({length:12},(_,i)=>'row'+i+'.bin'))
+ let [arr,road]=await Promise.all([unpack(Array.from({length:12},(_,i)=>'row'+i+'.bin')),street()])
  // End the overlapping alley slab just below street level.
  for(let i=635012*18+2;i<635014*18;i+=6)arr[i]-=.003
  const bake=await baking
  if(bake)try{applyBake(arr,bake)}catch(e){console.warn(e)}
- mesh=chunked(arr);col=collider(arr);loaded=true;resize();msg.hidden=true;requestAnimationFrame(frame)
+ arr=openMouth(arr)
+ mesh=chunked(arr);col=collider(arr)
+ const join=corner()
+ streetMeshes=[...road.map(streetMesh),chunked(join)]
+ colliders=[col,...road.map(o=>collider(o.a)),collider(join)]
+ loaded=true;resize();msg.hidden=true;requestAnimationFrame(frame)
  }catch(e){msg.textContent='Chưa tải được mô hình. Nhấn Đi bộ 3D để thử lại.';console.error(e)}
  finally{loading=false}
 }
@@ -287,26 +340,35 @@ function frame(now){
  let dt=min(.2,(now-last)/1000);last=now
  if(!active||(!dirty&&!auto&&!held))return
  let old=d
- d=clamp(d+(held||Number(auto))*dt*1.62,0,51)
- if(d===51)toggle(false)
+ d=clamp(d+direction*(held||Number(auto))*dt*1.62,start,end)
+ if(auto&&d===(direction>0?end:start))toggle(false)
  if(d!==old){phase+=(d-old)*4.14;face=Math.sign(d-old)}
- dirty=d!==old
- let i=current();stop.selectedIndex=i;$('name').textContent=names[i];seek.value=d;$('meter').textContent=Math.round(d)+' m'
- let aspect=view.width/view.height,yaw=(inspect?(right?PI+.095:.13):PI/2)+orbit,s=sin(yaw),c=cos(yaw),p=sin(pitch),q=cos(pitch),f=inspect?min(1.62,8.3*aspect/widths[i]):min(1.4,1.05+aspect*.24)
+ turn*=Math.exp(-dt*5)
+ if(abs(turn)<.002)turn=0
+ dirty=d!==old||turn!==0
+ let i=current(),onRoad=d<0
+ const [x,y,heading]=route(d)
+ stop.selectedIndex=onRoad?(d<start+12?0:d<-6?1:2):i+stops.length
+ $('name').textContent=onRoad?(d<-6?'Trần Cung':'Cửa ngõ 82'):names[i]
+ seek.value=d;$('meter').textContent=Math.round(d-start)+' m'
+ const behind=route(d-direction*3.84)
+ const follow=atan2(x-behind[0],y-behind[1])
+ let aspect=view.width/view.height,yaw=(inspect?heading+(right?PI/2+.095:-PI/2+.13):follow+turn)+orbit,s=sin(yaw),c=cos(yaw),p=sin(pitch),q=cos(pitch),f=inspect?min(1.62,8.3*aspect/(onRoad?8:widths[i])):min(1.4,1.05+aspect*.24)
  // Follow camera elevation so the horizon remains below the blue sky.
  const horizon=Math.round(50-50*f*p/q)
  if(horizon!==lastHorizon){view.style.setProperty('--horizon',horizon+'%');lastHorizon=horizon}
- let y=-2.18,dist=3.84,ex,ey,ez
- if(inspect){ex=d-s*4.38;ey=right?-4.84+max(.38,-c*4.38):-max(.38,c*4.38);ez=1.72}
- else [ex,ey,ez]=camClip(col,d,y,1.38,d-s*dist,y-c*dist,1.08+dist*(.18+pitch))
- let objs=[mesh]
+ let dist=3.84,ex,ey,ez
+ if(inspect&&onRoad)[ex,ey,ez]=clipAll(x,y,x-s*3.25,y-c*3.25,1.72)
+ else if(inspect){ex=d-s*4.38;ey=right?-4.84+max(.38,-c*4.38):-max(.38,c*4.38);ez=1.72}
+ else [ex,ey,ez]=clipAll(x,y,x-s*dist,y-c*dist,1.08+dist*(.18+pitch))
+ let objs=[mesh,...streetMeshes]
  if(!inspect){
- data=[];person(d,y,face*PI/2,phase,d!==old?1:0);objs.push(buffer(new Float32Array(data),actor))
+ data=[];person(x,y,heading+(face===1?0:PI),phase,d!==old?1:0);objs.push(buffer(new Float32Array(data),actor))
  }
  if(cpu)cpu(objs,ex,ey,ez,s,c,p,q,f)
  else{
  g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT)
- g.uniform1f(loc.walker,inspect?-99:d);g.uniform3f(loc.eye,ex,ey,ez);g.uniform3f(loc.F,s*q,c*q,-p);g.uniform3f(loc.R,c*f/aspect,-s*f/aspect,0);g.uniform3f(loc.U,s*p*f,c*p*f,q*f)
+ g.uniform2f(loc.walker,inspect?-99:x,y);g.uniform3f(loc.eye,ex,ey,ez);g.uniform3f(loc.F,s*q,c*q,-p);g.uniform3f(loc.R,c*f/aspect,-s*f/aspect,0);g.uniform3f(loc.U,s*p*f,c*p*f,q*f)
  for(let o of objs)draw(o,ex,ey,s,c,f,aspect,120)
  }
 }
@@ -315,9 +377,20 @@ $('gallery').onclick=()=>{if(active){setMode(false);show(current())}}
 $('walk').onclick=()=>{if(!active||!loaded)enter(false);else camera(false)}
 $('visit').onclick=()=>enter(true)
 $('home').onclick=()=>camera(!inspect)
-play.onclick=()=>{if(d>=51)d=0;toggle(!auto)}
-stop.onchange=()=>{d=centers[+stop.value];move(0);camera(true);stop.blur()}
-seek.max=51;seek.oninput=()=>{move(0);d=+seek.value}
+$('reverse').onclick=()=>{
+ const old=direction;setDirection(-direction);camera(false)
+ const a=route(d-old*3.84),b=route(d+old*3.84),[x,y]=route(d)
+ const delta=atan2(x-a[0],y-a[1])-atan2(x-b[0],y-b[1])
+ turn=atan2(sin(delta),cos(delta))
+}
+play.onclick=()=>{
+ if(d>=end&&direction>0||d<=start&&direction<0)$('reverse').onclick()
+ if(!auto&&inspect)camera(false);toggle(!auto)
+}
+stop.onchange=()=>{const road=stop.value.startsWith('s')
+ d=road?stops[+stop.value.slice(1)][1]:centers[+stop.value]
+ move(0);turn=0;setDirection(1);camera(!road);stop.blur()}
+seek.min=start;seek.max=end;seek.oninput=()=>{move(0);d=+seek.value}
 for(let [i,b] of [...$('pad').children].entries()){
  b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);move(i?-1:1)}
  b.onlostpointercapture=b.onpointercancel=b.onpointerup=()=>move(0)
@@ -336,4 +409,10 @@ view.onpointerdown=e=>{if(drag!==null)return;drag=e.pointerId;view.setPointerCap
 view.onpointermove=e=>{if(e.pointerId!==drag)return;orbit-=(e.clientX-px)*.007;if(inspect)orbit=clamp(orbit,-1.15,1);pitch=clamp(pitch+(e.clientY-py)*.004,inspect?-.95:-.24,.54);px=e.clientX;py=e.clientY;dirty=true}
 view.onpointerup=view.onpointercancel=view.onlostpointercapture=()=>drag=null
 window.onresize=resize;selectRow(location.hash.startsWith('#right'),true)
-if(location.hash.endsWith('walk'))enter(false)
+if(location.hash==='#walk')enter(false,start)
+else if(location.hash==='#out-walk')enter(false,0)
+else if(location.hash.endsWith('walk'))enter(false)
+window.onhashchange=()=>{
+ if(location.hash==='#walk')enter(false,start)
+ else if(location.hash==='#out-walk')enter(false,0)
+}
