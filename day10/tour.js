@@ -1,5 +1,5 @@
 import {street,openMouth} from './junction.js?v=full1'
-import {route,start as approachStart,end as finish,stops as allStops,city,boulevard,remainder,loop,setPath} from './itinerary.js?v=bend1'
+import {route,start as approachStart,end as finish,stops as allStops,city,boulevard,remainder,loop,setPath} from './itinerary.js?v=lane1'
 const alleyStops=allStops.filter(([,m])=>m>=0&&m<loop).concat([['Cửa ngõ 82 · kết thúc',loop]])
 const lakeStops=[['Trần Cung · đầu ngõ 82',loop],...allStops.filter(([,m])=>m>loop)]
 let start=0,end=loop,stops=alleyStops
@@ -129,25 +129,31 @@ async function unpack(parts,scale=400){
 }
 // Same triangle order as row*.bin. The first byte per triangle holds
 // irradiance for details, followed by five int32 values per atlas chart.
-async function loadBake(bend=false){
+const lighting={
+ morn:{width:3072,gains:2,tiles:6,faces:720656,charts:8527},
+ bend:{width:2560,gains:1,tiles:5,faces:158130,charts:4231},
+ lane:{width:3072,gains:1,tiles:6,faces:312478,charts:8656}
+}
+async function loadBake(key='morn'){
+ const spec=lighting[key]
  const parts=(prefix,count)=>Promise.all(Array.from({length:count},async(_,i)=>{
   const r=await fetch(prefix+i+'.bin')
   if(!r.ok)throw Error(prefix+i)
   return r.arrayBuffer()
  }))
- const [data,tiles]=await Promise.all([parts(bend?'bendGain':'mornGain',bend?1:2),parts(bend?'bendTile':'mornTile',bend?5:6)])
+ const [data,tiles]=await Promise.all([parts(key+'Gain',spec.gains),parts(key+'Tile',spec.tiles)])
  const info=await new Response(new Blob(data).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
  const img=new Image(),src=URL.createObjectURL(new Blob(tiles,{type:'image/webp'}))
  try{img.src=src;await img.decode()}finally{URL.revokeObjectURL(src)}
- if(img.width!==(bend?2560:3072)||img.height!==img.width)throw Error('Atlas')
- return {info,img}
+ if(img.width!==spec.width||img.height!==img.width)throw Error('Atlas')
+ return {info,img,spec}
 }
 let alleyTex
-function applyBake(a,{info,img},bend=false){
+function applyBake(a,{info,img,spec},separate=false){
  const count=a.length/18
- if(count!==(bend?158130:720656)||info.byteLength!==count+(bend?4231:8527)*20)throw Error('Geometry version')
+ if(count!==spec.faces||info.byteLength!==count+spec.charts*20)throw Error('Geometry version')
  const gain=new Uint8Array(info,0,count),rects=new Int32Array(info.slice(count))
- if(!bend){
+ if(!separate){
  if(g){
   const tex=g.createTexture();alleyTex=tex
   g.bindTexture(g.TEXTURE_2D,tex)
@@ -364,7 +370,7 @@ async function enter(side,from=null){
  try{
  if(g){loc=program();actor=g.createBuffer()}
  const baking=loadBake().catch(e=>{console.warn(e);return null})
- const extension=Promise.all([unpack(Array.from({length:4},(_,i)=>'bendGeo'+i+'.bin')),loadBake(true)]).catch(e=>{console.warn(e);return null})
+ const extension=Promise.all([unpack(Array.from({length:4},(_,i)=>'bendGeo'+i+'.bin')),loadBake('bend')]).catch(e=>{console.warn(e);return null})
  let [arr,road,old,tc,points]=await Promise.all([unpack(Array.from({length:12},(_,i)=>'row'+i+'.bin')),street(),
   unpack(Array.from({length:8},(_,i)=>'../ngo0'+i),200),unpack(Array.from({length:4},(_,i)=>'../trancung0'+i),200),fetch('../path.json').then(r=>r.json())])
  setPath(points)
@@ -377,6 +383,7 @@ async function enter(side,from=null){
  const join=corner()
  streetMeshes=[...road.map(streetMesh),chunked(join)]
  colliders=[col,...road.map(o=>collider(o.a)),collider(join)]
+ const inner=Promise.all([unpack(Array.from({length:6},(_,i)=>'laneGeo'+i+'.bin'),250),loadBake('lane')]).catch(e=>{console.warn(e);return null})
  const extra=await extension
  if(extra){
   const [a,light]=extra
@@ -384,8 +391,26 @@ async function enter(side,from=null){
   streetMeshes.push(streetMesh({a,img:light.img}))
   colliders.push(collider(a))
  }
- const rest=remainder(old,!!extra)
+ const section=await inner
+ if(section){
+  const [a,light]=section
+  applyBake(a,light,true)
+  streetMeshes.push(streetMesh({a,img:light.img}))
+  colliders.push(collider(a))
+ }
+ const rest=remainder(old,!!extra,!!section)
  old=null;arr=null;data=[];city(box)
+ if(section){
+  // Short side lane behind the tiled fence at the turn by number 35.
+  box(68.7,25,-.09,7.6,5.4,.08,0xaba69e)
+  box(65.4,25,0,.32,7.2,7.8,0xe4dbcb)
+  box(65.58,25,0,.09,3.91,2.83,0x405855)
+  for(let i=0;i<30;i++)box(65.65,23.12+i*.13,0,.05,.036,2.84,0x7b8882)
+  for(let z of [3,6.3]){
+   box(65.74,25,z,.85,5.7,.17,0xc2b5a3)
+   for(let y of [23.8,26.2])box(65.59,y,z+.61,.1,1.7,1.74,0x364449)
+  }
+ }
  const draft=new Float32Array(data);data=[]
  for(const part of [rest,boulevard(tc),draft]){streetMeshes.push(chunked(part));colliders.push(collider(part))}
  loaded=true;resize();msg.hidden=true;requestAnimationFrame(frame)
@@ -510,7 +535,8 @@ $('alley').onclick=()=>switchTo(false)
 $('lake').onclick=()=>switchTo(true)
 function openLink(){
  const hash=location.hash
- if(hash==='#bend-walk')choose(false,53.3)
+ if(hash==='#lane-walk')choose(false,84)
+ else if(hash==='#bend-walk')choose(false,53.3)
  else if(hash==='#lake-walk')choose(true,lakeStops.find(([n])=>n.startsWith('Hồ'))[1])
  else if(hash==='#walk')choose(true,finish+approachStart)
  else if(hash==='#out-walk'||hash==='#nghia-tan-walk')choose(true)
