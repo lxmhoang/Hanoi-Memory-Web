@@ -6,7 +6,7 @@ let start=0,end=loop,stops=alleyStops
 let direction=1,streetMeshes=[],colliders=[],turn=0
 const $=id=>document.getElementById(id),{sin,cos,PI,abs,min,max,atan2,floor,hypot}=Math,clamp=(n,a,b)=>max(a,min(b,n)),view=$('view'),forceCpu=new URLSearchParams(location.search).has('cpu'),g=forceCpu?null:view.getContext('webgl2',{antialias:true,alpha:true}),msg=$('msg'),stop=$('stop'),seek=$('seek'),play=$('play')
 const photoTrial=new URLSearchParams(location.search).has('photo30')
-let photoLayer,withPhoto=true
+let photoLayer,shopLayer,legacy=[],withPhoto=false
 let data=[]
 function box(x,y,z,w,l,h,k,a=0,b=0){
  let c=cos(a),s=sin(a),p=[]
@@ -132,6 +132,7 @@ async function unpack(parts,scale=400){
 // Same triangle order as row*.bin. The first byte per triangle holds
 // irradiance for details, followed by five int32 values per atlas chart.
 const lighting={
+ shop:{width:3072,gains:1,tiles:4,faces:143701,charts:3797},
  morn:{width:3072,gains:2,tiles:6,faces:720656,charts:8527},
  bend:{width:2560,gains:1,tiles:5,faces:158130,charts:4231},
  lane:{width:3072,gains:1,tiles:6,faces:312478,charts:8656}
@@ -372,7 +373,7 @@ async function enter(side,from=null){
  try{
  if(g){loc=program();actor=g.createBuffer()}
  const baking=loadBake().catch(e=>{console.warn(e);return null})
- const extension=Promise.all([unpack(Array.from({length:4},(_,i)=>'bendGeo'+i+'.bin')),loadBake('bend')]).catch(e=>{console.warn(e);return null})
+ const extension=photoTrial?null:Promise.all([unpack(Array.from({length:4},(_,i)=>'bendGeo'+i+'.bin')),loadBake('bend')]).catch(e=>{console.warn(e);return null})
  let [arr,road,old,tc,points]=await Promise.all([unpack(Array.from({length:12},(_,i)=>'row'+i+'.bin')),street(),
   unpack(Array.from({length:8},(_,i)=>'../ngo0'+i),200),unpack(Array.from({length:4},(_,i)=>'../trancung0'+i),200),fetch('../path.json').then(r=>r.json())])
  setPath(points)
@@ -383,9 +384,34 @@ async function enter(side,from=null){
  arr=openMouth(arr)
  mesh=chunked(arr);col=collider(arr)
  const join=corner()
+ if(photoTrial){
+  // Split out only the old shopfronts. Keep the same pavement, shadows, poles and traffic.
+  for(const part of road){
+   const a=part.a,oldFaces=[],edgeFaces=[]
+   let k=0
+   for(let i=0;i<a.length;i+=18){
+    const edge=-34.75
+    if(max(a[i+1],a[i+7],a[i+13])>edge+.001&&min(a[i+1],a[i+7],a[i+13])<-5.24&&min(a[i],a[i+6],a[i+12])>-.54&&max(a[i+2],a[i+8],a[i+14])>.165){
+     if(min(a[i+1],a[i+7],a[i+13])>=edge)oldFaces.push(...a.subarray(i,i+18))
+     else for(const side of [1,-1]){
+      const poly=[],dst=side===1?oldFaces:edgeFaces
+      for(let j=0;j<3;j++){
+       const p=a.slice(i+6*j,i+6*j+6),q=a.slice(i+6*((j+1)%3),i+6*((j+1)%3)+6)
+       const inside=side*(p[1]-edge)>=0
+       if(inside)poly.push(p)
+       if(inside!==(side*(q[1]-edge)>=0))poly.push(p.map((v,n)=>v+(q[n]-v)*(edge-p[1])/(q[1]-p[1])))
+      }
+      for(let j=2;j<poly.length;j++)dst.push(...poly[0],...poly[j-1],...poly[j])
+     }
+    }else {a.copyWithin(k,i,i+18);k+=18}
+   }
+   part.a=new Float32Array(k+edgeFaces.length);part.a.set(a.subarray(0,k));part.a.set(edgeFaces,k)
+   if(oldFaces.length)legacy.push({...chunked(new Float32Array(oldFaces)),source:part})
+  }
+ }
  streetMeshes=[...road.map(streetMesh),chunked(join)]
  colliders=[col,...road.map(o=>collider(o.a)),collider(join)]
- const inner=Promise.all([unpack(Array.from({length:6},(_,i)=>'laneGeo'+i+'.bin'),250),loadBake('lane')]).catch(e=>{console.warn(e);return null})
+ const inner=photoTrial?null:Promise.all([unpack(Array.from({length:6},(_,i)=>'laneGeo'+i+'.bin'),250),loadBake('lane')]).catch(e=>{console.warn(e);return null})
  const extra=await extension
  if(extra){
   const [a,light]=extra
@@ -415,7 +441,17 @@ async function enter(side,from=null){
  }
  const draft=new Float32Array(data);data=[]
  for(const part of [rest,boulevard(tc),draft]){streetMeshes.push(chunked(part));colliders.push(collider(part))}
- if(photoTrial)photoLayer=streetMesh(await (await import('./frontage.js')).frontage())
+ if(photoTrial){
+  for(const o of legacy){
+   const base=streetMeshes[road.indexOf(o.source)]
+   o.tex=base.tex;o.size=base.size;o.texture=base.texture;delete o.source
+  }
+  const [a,light,picture]=await Promise.all([unpack(['shopGeo0.bin'],250),loadBake('shop'),import('./frontage.js').then(m=>m.frontage())])
+  applyBake(a,light,true)
+  shopLayer=streetMesh({a,img:light.img})
+  photoLayer=streetMesh(picture)
+  colliders.push(collider(a))
+ }
  loaded=true;resize();msg.hidden=true;requestAnimationFrame(frame)
  }catch(e){msg.textContent='Chưa tải được mô hình. Chọn lại vòng đi bộ để thử lại.';console.error(e)}
  finally{loading=false}
@@ -452,7 +488,10 @@ function frame(now){
  else if(inspect){ex=d-s*4.38;ey=right?-4.84+max(.38,-c*4.38):-max(.38,c*4.38);ez=1.72}
  else [ex,ey,ez]=clipAll(x,y,x-s*dist,y-c*dist,1.08+dist*(.18+pitch))
  let objs=[mesh,...streetMeshes]
- if(photoTrial&&withPhoto&&photoLayer)objs.push(photoLayer)
+ if(photoTrial){
+  if(withPhoto)objs.push(...legacy,photoLayer)
+  else objs.push(shopLayer)
+ }
  if(!inspect){
  data=[];person(x,y,heading+(face===1?0:PI),phase,held||d!==old?1:0);objs.push(buffer(new Float32Array(data),actor))
  }
@@ -550,9 +589,9 @@ function trial(){
   withPhoto=on;dirty=true
   original.setAttribute('aria-pressed',String(!on));photo.setAttribute('aria-pressed',String(on))
  }
- original.textContent='Bản gốc';photo.textContent='Dán ảnh AI'
+ original.textContent='3D như ngõ 82';photo.textContent='Dán ảnh AI'
  original.onclick=()=>change(false);photo.onclick=()=>change(true)
- change(true)
+ change(new URLSearchParams(location.search).get('photo30')==='1')
  enter(false,start)
  orbit=-1.03;pitch=-.09
  stop.onchange=()=>{
