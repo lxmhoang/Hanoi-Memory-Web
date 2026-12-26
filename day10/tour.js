@@ -1,5 +1,5 @@
 import {street,openMouth} from './junction.js?v=full1'
-import {route,start as approachStart,end as finish,stops as allStops,city,boulevard,remainder,loop,setPath} from './itinerary.js?v=two1'
+import {route,start as approachStart,end as finish,stops as allStops,city,boulevard,remainder,loop,setPath} from './itinerary.js?v=bend1'
 const alleyStops=allStops.filter(([,m])=>m>=0&&m<loop).concat([['Cửa ngõ 82 · kết thúc',loop]])
 const lakeStops=[['Trần Cung · đầu ngõ 82',loop],...allStops.filter(([,m])=>m>loop)]
 let start=0,end=loop,stops=alleyStops
@@ -129,24 +129,25 @@ async function unpack(parts,scale=400){
 }
 // Same triangle order as row*.bin. The first byte per triangle holds
 // irradiance for details, followed by five int32 values per atlas chart.
-async function loadBake(){
+async function loadBake(bend=false){
  const parts=(prefix,count)=>Promise.all(Array.from({length:count},async(_,i)=>{
   const r=await fetch(prefix+i+'.bin')
   if(!r.ok)throw Error(prefix+i)
   return r.arrayBuffer()
  }))
- const [data,tiles]=await Promise.all([parts('mornGain',2),parts('mornTile',6)])
+ const [data,tiles]=await Promise.all([parts(bend?'bendGain':'mornGain',bend?1:2),parts(bend?'bendTile':'mornTile',bend?5:6)])
  const info=await new Response(new Blob(data).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
  const img=new Image(),src=URL.createObjectURL(new Blob(tiles,{type:'image/webp'}))
  try{img.src=src;await img.decode()}finally{URL.revokeObjectURL(src)}
- if(img.width!==3072||img.height!==3072)throw Error('Atlas')
+ if(img.width!==(bend?2560:3072)||img.height!==img.width)throw Error('Atlas')
  return {info,img}
 }
 let alleyTex
-function applyBake(a,{info,img}){
+function applyBake(a,{info,img},bend=false){
  const count=a.length/18
- if(count!==720656||info.byteLength!==count+8527*20)throw Error('Geometry version')
- const gain=new Uint8Array(info,0,count),rects=new Int32Array(info,count)
+ if(count!==(bend?158130:720656)||info.byteLength!==count+(bend?4231:8527)*20)throw Error('Geometry version')
+ const gain=new Uint8Array(info,0,count),rects=new Int32Array(info.slice(count))
+ if(!bend){
  if(g){
   const tex=g.createTexture();alleyTex=tex
   g.bindTexture(g.TEXTURE_2D,tex)
@@ -163,6 +164,7 @@ function applyBake(a,{info,img}){
   cpu.atlas=new Uint32Array(ctx.getImageData(0,0,3072,3072).data.buffer)
   tile.width=tile.height=1
  }
+ }
  for(let i=0;i<count;i++){
   let k=gain[i]/16
   for(let j=18*i+3;j<18*i+18;j+=6)for(let l=0;l<3;l++)a[j+l]=min(1,a[j+l]*k)
@@ -172,8 +174,8 @@ function applyBake(a,{info,img}){
   let start=rects[i]*18,x=rects[i+1],y=rects[i+2],w=rects[i+3],h=rects[i+4]
   for(let j=0;j<6;j++){
    let k=start+j*6
-   a[k+3]=(x+(j===1||j===2||j===4?w-2.5:2.5))/3072
-   a[k+4]=(y+(j===2||j>=4?h-2.5:2.5))/3072
+   a[k+3]=(x+(j===1||j===2||j===4?w-2.5:2.5))/img.width
+   a[k+4]=(y+(j===2||j>=4?h-2.5:2.5))/img.width
    a[k+5]=-1
   }
  }
@@ -362,6 +364,7 @@ async function enter(side,from=null){
  try{
  if(g){loc=program();actor=g.createBuffer()}
  const baking=loadBake().catch(e=>{console.warn(e);return null})
+ const extension=Promise.all([unpack(Array.from({length:4},(_,i)=>'bendGeo'+i+'.bin')),loadBake(true)]).catch(e=>{console.warn(e);return null})
  let [arr,road,old,tc,points]=await Promise.all([unpack(Array.from({length:12},(_,i)=>'row'+i+'.bin')),street(),
   unpack(Array.from({length:8},(_,i)=>'../ngo0'+i),200),unpack(Array.from({length:4},(_,i)=>'../trancung0'+i),200),fetch('../path.json').then(r=>r.json())])
  setPath(points)
@@ -374,7 +377,14 @@ async function enter(side,from=null){
  const join=corner()
  streetMeshes=[...road.map(streetMesh),chunked(join)]
  colliders=[col,...road.map(o=>collider(o.a)),collider(join)]
- const rest=remainder(old)
+ const extra=await extension
+ if(extra){
+  const [a,light]=extra
+  applyBake(a,light,true)
+  streetMeshes.push(streetMesh({a,img:light.img}))
+  colliders.push(collider(a))
+ }
+ const rest=remainder(old,!!extra)
  old=null;arr=null;data=[];city(box)
  const draft=new Float32Array(data);data=[]
  for(const part of [rest,boulevard(tc),draft]){streetMeshes.push(chunked(part));colliders.push(collider(part))}
@@ -500,7 +510,8 @@ $('alley').onclick=()=>switchTo(false)
 $('lake').onclick=()=>switchTo(true)
 function openLink(){
  const hash=location.hash
- if(hash==='#lake-walk')choose(true,lakeStops.find(([n])=>n.startsWith('Hồ'))[1])
+ if(hash==='#bend-walk')choose(false,53.3)
+ else if(hash==='#lake-walk')choose(true,lakeStops.find(([n])=>n.startsWith('Hồ'))[1])
  else if(hash==='#walk')choose(true,finish+approachStart)
  else if(hash==='#out-walk'||hash==='#nghia-tan-walk')choose(true)
  else if(hash==='#right'||hash==='#left'){setMode(false);selectRow(hash==='#right',true)}

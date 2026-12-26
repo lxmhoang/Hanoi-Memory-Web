@@ -20,7 +20,7 @@ export function city(box){
   box(u,v,z,w,l,h,k,a+angle)
  })
 }
-export const stops=[['Trần Cung · vào ngõ',start],['Cửa ngõ 82',0],['Ngã ba',42],['Cổng xanh',71],['Ô tô vàng',103],['Góc nhà 49',139],['Đường lát gạch',166],['Dây cờ',220],['Ngách về đầu ngõ',290],['Ra Trần Cung',loop],['Trần Cung · đi về hồ',exit]]
+export const stops=[['Trần Cung · vào ngõ',start],['Cửa ngõ 82',0],['Ngã ba',42],['Đoạn mới · 53 m',53.3],['Cổng 16',58.5],['Máy xúc và sân đất',63.3],['Cột điện góc ngõ',68.3],['Cổng 20',71.6],['Hàng cau',77.6],['Ban công lồng sắt',82.5],['Ô tô vàng',103],['Góc nhà 49',139],['Đường lát gạch',166],['Dây cờ',220],['Ngách về đầu ngõ',290],['Ra Trần Cung',loop],['Trần Cung · đi về hồ',exit]]
 const nodes=[origin,...legs.slice(2).map(([x,y])=>world(x,y))]
 const line=[[...origin.slice(0,2),exit]]
 function add(x,y){
@@ -84,10 +84,11 @@ export function route(d){
 }
 // Rotate the original 338 m mesh into the detailed building coordinate system.
 // Omit the duplicate entrance and keep the return lane behind the right row.
-export function remainder(a){
+export function remainder(a,extended=true){
  let off=0
  for(let i=0;i<a.length;i+=18){
   let x=(a[i+1]+a[i+7]+a[i+13])/3,y=-2.18-(a[i]+a[i+6]+a[i+12])/3
+  if(extended&&x>=53.2&&x<81.88&&y>-12&&y<12.55)continue
   if(x<53.2&&(x<32||y>-14.3))continue
   for(let j=i;j<i+18;j+=6){
    const u=a[j+1],v=-2.18-a[j]
