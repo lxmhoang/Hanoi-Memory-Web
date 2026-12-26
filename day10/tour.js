@@ -5,28 +5,48 @@ const lakeStops=[['Trần Cung · đầu ngõ 82',loop],...allStops.filter(([,m]
 let start=0,end=loop,stops=alleyStops
 let direction=1,streetMeshes=[],colliders=[],turn=0
 const $=id=>document.getElementById(id),{sin,cos,PI,abs,min,max,atan2,floor,hypot}=Math,clamp=(n,a,b)=>max(a,min(b,n)),view=$('view'),forceCpu=new URLSearchParams(location.search).has('cpu'),g=forceCpu?null:view.getContext('webgl2',{antialias:true,alpha:true}),msg=$('msg'),stop=$('stop'),seek=$('seek'),play=$('play')
-const photoTrial=new URLSearchParams(location.search).has('photo30')
-let photoLayer,shopLayer,legacy=[],withPhoto=false
-let alleyArt=[],aiOn=true,aiBusy=false
+// One viewer, independent facade choices for the two detailed walks.
+const shopEnd=loop-approachStart,shopStart=shopEnd-30
+const shopStops=['Nhật Motor','Cửa cuốn','Phòng khám','Tiệm tóc','Sửa xe','Vàng bạc','Giày Việt'].map((name,i)=>[name,shopStart+[0,6.5,10.5,14.5,18.5,22.5,26.5][i]])
+const legacy=[],modes={alley:'art',shops:'art'}
+const layers={},pending=new Set(),failed=new Set()
+let tour='alley'
+const layerKey=()=>tour==='alley'?'alley':modes.shops
 function updateArt(){
- $('facades').hidden=photoTrial||!active||start!==0
- $('art').setAttribute('aria-pressed',String(aiOn))
- $('model').setAttribute('aria-pressed',String(!aiOn))
+ $('facades').hidden=!active||tour==='lake'
+ for(const id of ['art','model']){
+  const key=tour==='alley'?'alley':id
+  const label=id==='art'?'Dán ảnh AI':'Dựng 3D'
+  const needsLayer=tour==='shops'||id==='art'
+  $(id).textContent=needsLayer&&pending.has(key)?'Đang tải…':needsLayer&&failed.has(key)?'Thử lại · '+label:label
+  $(id).setAttribute('aria-pressed',String(modes[tour]===id))
+ }
 }
-async function showArt(on){
- aiOn=on;dirty=true;updateArt()
- if(!on||aiBusy||alleyArt.length||!loaded)return
- aiBusy=true;$('art').textContent='Đang tải…'
+async function showArt(mode){
+ if(tour==='lake')return
+ modes[tour]=mode;dirty=true;updateArt()
+ const key=layerKey()
+ if(!loaded||(tour==='alley'&&mode==='model')||layers[key]||pending.has(key))return
+ pending.add(key);failed.delete(key);updateArt()
  try{
-  const surfaces=await (await import('./alley-ai.js?v=1')).skins()
-  alleyArt=surfaces.map(streetMesh)
-  $('art').textContent='Dán ảnh AI'
+  if(key==='alley'){
+   const surfaces=await (await import('./alley-ai.js?v=1')).skins()
+   layers.alley=surfaces.map(streetMesh)
+  }else if(key==='art'){
+   layers.art=streetMesh(await (await import('./frontage.js')).frontage())
+  }else{
+   const [a,light]=await Promise.all([unpack(['shopGeo0.bin'],250),loadBake('shop')])
+   applyBake(a,light,true)
+   layers.model=streetMesh({a,img:light.img})
+  }
  }catch(e){
-  console.warn(e);$('art').textContent='Tải lại ảnh AI';aiOn=false
- }finally{aiBusy=false;dirty=true;updateArt()}
+  console.warn(e);failed.add(key)
+  if(key==='alley')modes.alley='model'
+  else if(modes.shops===key&&layers[key==='art'?'model':'art'])modes.shops=key==='art'?'model':'art'
+ }finally{pending.delete(key);dirty=true;updateArt()}
 }
-$('art').onclick=()=>showArt(true)
-$('model').onclick=()=>showArt(false)
+$('art').onclick=()=>showArt('art')
+$('model').onclick=()=>showArt('model')
 let data=[]
 function box(x,y,z,w,l,h,k,a=0,b=0){
  let c=cos(a),s=sin(a),p=[]
@@ -381,7 +401,7 @@ function clipAll(x,y,ex,ey,ez){
  return [ex,ey,ez]
 }
 async function enter(side,from=null){
- if(from===null&&start!==0)configure(false)
+ if(from===null&&start!==0)configure('alley')
  if(side&&index<10)d=centers[index]
  else d=index<10?max(2,centers[index]-2):along()[index-10]
  if(from!==null)d=from
@@ -393,7 +413,7 @@ async function enter(side,from=null){
  try{
  if(g){loc=program();actor=g.createBuffer()}
  const baking=loadBake().catch(e=>{console.warn(e);return null})
- const extension=photoTrial?null:Promise.all([unpack(Array.from({length:4},(_,i)=>'bendGeo'+i+'.bin')),loadBake('bend')]).catch(e=>{console.warn(e);return null})
+ const extension=Promise.all([unpack(Array.from({length:4},(_,i)=>'bendGeo'+i+'.bin')),loadBake('bend')]).catch(e=>{console.warn(e);return null})
  let [arr,road,old,tc,points]=await Promise.all([unpack(Array.from({length:12},(_,i)=>'row'+i+'.bin')),street(),
   unpack(Array.from({length:8},(_,i)=>'../ngo0'+i),200),unpack(Array.from({length:4},(_,i)=>'../trancung0'+i),200),fetch('../path.json').then(r=>r.json())])
  setPath(points)
@@ -404,10 +424,12 @@ async function enter(side,from=null){
  arr=openMouth(arr)
  mesh=chunked(arr);col=collider(arr)
  const join=corner()
- if(photoTrial){
+ const roadColliders=road.map(o=>collider(o.a))
+ {
+  legacy.length=0
   // Split out only the old shopfronts. Keep the same pavement, shadows, poles and traffic.
   for(const part of road){
-   const a=part.a,oldFaces=[],edgeFaces=[]
+   const a=part.a.slice(),oldFaces=[],edgeFaces=[]
    let k=0
    for(let i=0;i<a.length;i+=18){
     const edge=-34.75
@@ -430,8 +452,8 @@ async function enter(side,from=null){
   }
  }
  streetMeshes=[...road.map(streetMesh),chunked(join)]
- colliders=[col,...road.map(o=>collider(o.a)),collider(join)]
- const inner=photoTrial?null:Promise.all([unpack(Array.from({length:6},(_,i)=>'laneGeo'+i+'.bin'),250),loadBake('lane')]).catch(e=>{console.warn(e);return null})
+ colliders=[col,...roadColliders,collider(join)]
+ const inner=Promise.all([unpack(Array.from({length:6},(_,i)=>'laneGeo'+i+'.bin'),250),loadBake('lane')]).catch(e=>{console.warn(e);return null})
  const extra=await extension
  if(extra){
   const [a,light]=extra
@@ -461,19 +483,12 @@ async function enter(side,from=null){
  }
  const draft=new Float32Array(data);data=[]
  for(const part of [rest,boulevard(tc),draft]){streetMeshes.push(chunked(part));colliders.push(collider(part))}
- if(photoTrial){
-  for(const o of legacy){
-   const base=streetMeshes[road.indexOf(o.source)]
-   o.tex=base.tex;o.size=base.size;o.texture=base.texture;delete o.source
-  }
-  const [a,light,picture]=await Promise.all([unpack(['shopGeo0.bin'],250),loadBake('shop'),import('./frontage.js').then(m=>m.frontage())])
-  applyBake(a,light,true)
-  shopLayer=streetMesh({a,img:light.img})
-  photoLayer=streetMesh(picture)
-  colliders.push(collider(a))
+ for(const o of legacy){
+  const base=streetMeshes[road.indexOf(o.source)]
+  o.tex=base.tex;o.size=base.size;o.texture=base.texture;delete o.source
  }
  loaded=true;resize();msg.hidden=true;requestAnimationFrame(frame)
- if(!photoTrial&&start===0)showArt(aiOn)
+ showArt(modes[tour])
  }catch(e){msg.textContent='Chưa tải được mô hình. Chọn lại vòng đi bộ để thử lại.';console.error(e)}
  finally{loading=false}
 }
@@ -509,10 +524,11 @@ function frame(now){
  else if(inspect){ex=d-s*4.38;ey=right?-4.84+max(.38,-c*4.38):-max(.38,c*4.38);ez=1.72}
  else [ex,ey,ez]=clipAll(x,y,x-s*dist,y-c*dist,1.08+dist*(.18+pitch))
  let objs=[mesh,...streetMeshes]
- if(!photoTrial&&start===0&&aiOn)objs.push(...alleyArt)
- if(photoTrial){
-  if(withPhoto)objs.push(...legacy,photoLayer)
-  else objs.push(shopLayer)
+ if(tour==='alley'&&modes.alley==='art'&&layers.alley)objs.push(...layers.alley)
+ if(tour==='shops'&&modes.shops==='model'&&layers.model)objs.push(layers.model)
+ else{
+  objs.push(...legacy)
+  if(tour==='shops'&&modes.shops==='art'&&layers.art)objs.push(layers.art)
  }
  if(!inspect){
  data=[];person(x,y,heading+(face===1?0:PI),phase,held||d!==old?1:0);objs.push(buffer(new Float32Array(data),actor))
@@ -556,8 +572,10 @@ stop.onchange=()=>{leaveFree()
  if(stop.value==='menu'){location.href='../#menu';return}
  const road=stop.value.startsWith('s')
  d=road?stops[+stop.value.slice(1)][1]:centers[+stop.value]
- move(0);turn=0;setDirection(1);camera(!road);stop.blur()}
-seek.min=0;seek.oninput=()=>{leaveFree();camera(false);move(0);d=clamp(start+Number(seek.value),start,end)}
+ move(0);turn=0;setDirection(1);camera(!road)
+ if(tour==='shops'){orbit=-1.24;pitch=-.12}
+ stop.blur()}
+seek.min=0;seek.oninput=()=>{leaveFree();if(tour!=='shops')camera(false);move(0);d=clamp(start+Number(seek.value),start,end)}
 for(let [i,b] of [...$('pad').children].entries()){
  b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);move(i?-1:1)}
  b.onlostpointercapture=b.onpointercancel=b.onpointerup=()=>move(0)
@@ -579,60 +597,45 @@ view.onpointerdown=e=>{if(drag!==null)return;drag=e.pointerId;view.setPointerCap
 view.onpointermove=e=>{if(e.pointerId!==drag)return;if(free)free.a-=(e.clientX-px)*.007;else orbit-=(e.clientX-px)*.007;if(inspect)orbit=clamp(orbit,-1.15,1);pitch=clamp(pitch+(e.clientY-py)*.004,inspect?-.95:-.24,.54);px=e.clientX;py=e.clientY;dirty=true}
 view.onpointerup=view.onpointercancel=view.onlostpointercapture=()=>drag=null
 window.onresize=resize
-function configure(lake){
- leaveFree()
- start=lake?loop:0;end=lake?finish:loop;stops=lake?lakeStops:alleyStops
- $('alley').setAttribute('aria-pressed',String(!lake))
- $('lake').setAttribute('aria-pressed',String(lake))
+const routes={
+ alley:[0,loop,alleyStops,'#loop-walk'],
+ shops:[shopStart,shopEnd,shopStops,'#tran-cung-walk'],
+ lake:[loop,finish,lakeStops,'#nghia-tan-walk']
+}
+function configure(id){
+ leaveFree();steer=0;tour=id
+ ;[start,end,stops]=routes[id]
+ for(const key of Object.keys(routes))$(key).setAttribute('aria-pressed',String(key===id))
  seek.max=end-start;seek.value=0
  selectRow(right||false,true)
 }
-function choose(lake,station){
- configure(lake)
+function choose(id,station){
+ configure(id)
  enter(false,station??start)
- if(loaded&&!lake&&!photoTrial)showArt(aiOn)
+ if(id==='shops'){orbit=-1.03;pitch=-.09}
+ if(loaded)showArt(modes[id])
 }
-function switchTo(lake){
- const hash=lake?'#nghia-tan-walk':'#loop-walk'
- if(location.hash!==hash)history.replaceState(null,'',hash)
- choose(lake)
-}
-$('alley').onclick=()=>switchTo(false)
-$('lake').onclick=()=>switchTo(true)
-function trial(){
- selectRow(false,true)
- const exit=loop-approachStart
- start=exit-30;end=exit
- stops=['Nhật Motor','Cửa cuốn','Phòng khám','Tiệm tóc','Sửa xe','Vàng bạc','Giày Việt'].map((name,i)=>[name,start+[0,6.5,10.5,14.5,18.5,22.5,26.5][i]])
- stop.replaceChildren()
- stops.forEach(([n,m],i)=>stop.add(new Option(n,'s'+i)))
- seek.max=30
- const original=$('alley'),photo=$('lake')
- function change(on){
-  withPhoto=on;dirty=true
-  original.setAttribute('aria-pressed',String(!on));photo.setAttribute('aria-pressed',String(on))
- }
- original.textContent='3D như ngõ 82';photo.textContent='Dán ảnh AI'
- original.onclick=()=>change(false);photo.onclick=()=>change(true)
- change(new URLSearchParams(location.search).get('photo30')==='1')
- enter(false,start)
- orbit=-1.03;pitch=-.09
- stop.onchange=()=>{
-  leaveFree();move(0);setDirection(1);camera(false)
-  d=stops[stop.selectedIndex][1];orbit=-1.24;pitch=-.12;stop.blur()
- }
- seek.oninput=()=>{leaveFree();move(0);d=start+Number(seek.value)}
+for(const id of Object.keys(routes))$(id).onclick=()=>{
+ history.replaceState(null,'',routes[id][3])
+ choose(id)
 }
 function openLink(){
- if(photoTrial)return trial()
  const hash=location.hash
- if(hash==='#lane-walk')choose(false,84)
- else if(hash==='#bend-walk')choose(false,53.3)
- else if(hash==='#lake-walk')choose(true,lakeStops.find(([n])=>n.startsWith('Hồ'))[1])
- else if(hash==='#walk')choose(true,finish+approachStart)
- else if(hash==='#out-walk'||hash==='#nghia-tan-walk')choose(true)
+ const query=new URLSearchParams(location.search)
+ if(query.has('photo30')){
+  modes.shops=query.get('photo30')==='1'?'art':'model'
+  query.delete('photo30')
+  history.replaceState(null,'',location.pathname+(query.size?'?'+query:'')+routes.shops[3])
+  return choose('shops')
+ }
+ if(hash==='#lane-walk')choose('alley',84)
+ else if(hash==='#bend-walk')choose('alley',53.3)
+ else if(hash==='#lake-walk')choose('lake',lakeStops.find(([n])=>n.startsWith('Hồ'))[1])
+ else if(hash==='#walk')choose('lake',finish+approachStart)
+ else if(hash==='#out-walk'||hash==='#nghia-tan-walk')choose('lake')
+ else if(hash===routes.shops[3])choose('shops')
  else if(hash==='#right'||hash==='#left'){setMode(false);selectRow(hash==='#right',true)}
- else choose(false)
+ else choose('alley')
 }
 window.onhashchange=openLink
 openLink()
