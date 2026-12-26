@@ -7,6 +7,26 @@ let direction=1,streetMeshes=[],colliders=[],turn=0
 const $=id=>document.getElementById(id),{sin,cos,PI,abs,min,max,atan2,floor,hypot}=Math,clamp=(n,a,b)=>max(a,min(b,n)),view=$('view'),forceCpu=new URLSearchParams(location.search).has('cpu'),g=forceCpu?null:view.getContext('webgl2',{antialias:true,alpha:true}),msg=$('msg'),stop=$('stop'),seek=$('seek'),play=$('play')
 const photoTrial=new URLSearchParams(location.search).has('photo30')
 let photoLayer,shopLayer,legacy=[],withPhoto=false
+let alleyArt=[],aiOn=true,aiBusy=false
+function updateArt(){
+ $('facades').hidden=photoTrial||!active||start!==0
+ $('art').setAttribute('aria-pressed',String(aiOn))
+ $('model').setAttribute('aria-pressed',String(!aiOn))
+}
+async function showArt(on){
+ aiOn=on;dirty=true;updateArt()
+ if(!on||aiBusy||alleyArt.length||!loaded)return
+ aiBusy=true;$('art').textContent='Đang tải…'
+ try{
+  const surfaces=await (await import('./alley-ai.js?v=1')).skins()
+  alleyArt=surfaces.map(streetMesh)
+  $('art').textContent='Dán ảnh AI'
+ }catch(e){
+  console.warn(e);$('art').textContent='Tải lại ảnh AI';aiOn=false
+ }finally{aiBusy=false;dirty=true;updateArt()}
+}
+$('art').onclick=()=>showArt(true)
+$('model').onclick=()=>showArt(false)
 let data=[]
 function box(x,y,z,w,l,h,k,a=0,b=0){
  let c=cos(a),s=sin(a),p=[]
@@ -281,7 +301,7 @@ function camera(side){turn=0;inspect=side;orbit=0;pitch=side?-.16:.14;dirty=true
 function setMode(v){
  $('routes').hidden=!v
  $('menu').hidden=$('photos').hidden=v
- active=v;held=0;toggle(false)
+ active=v;held=0;toggle(false);updateArt()
  for(let id of ['controls','pad','view'])$(id).hidden=!v
  for(let id of ['album','caption'])$(id).hidden=v
  $('gallery').setAttribute('aria-pressed',String(!v));$('walk').setAttribute('aria-pressed',String(v))
@@ -453,6 +473,7 @@ async function enter(side,from=null){
   colliders.push(collider(a))
  }
  loaded=true;resize();msg.hidden=true;requestAnimationFrame(frame)
+ if(!photoTrial&&start===0)showArt(aiOn)
  }catch(e){msg.textContent='Chưa tải được mô hình. Chọn lại vòng đi bộ để thử lại.';console.error(e)}
  finally{loading=false}
 }
@@ -488,6 +509,7 @@ function frame(now){
  else if(inspect){ex=d-s*4.38;ey=right?-4.84+max(.38,-c*4.38):-max(.38,c*4.38);ez=1.72}
  else [ex,ey,ez]=clipAll(x,y,x-s*dist,y-c*dist,1.08+dist*(.18+pitch))
  let objs=[mesh,...streetMeshes]
+ if(!photoTrial&&start===0&&aiOn)objs.push(...alleyArt)
  if(photoTrial){
   if(withPhoto)objs.push(...legacy,photoLayer)
   else objs.push(shopLayer)
@@ -568,6 +590,7 @@ function configure(lake){
 function choose(lake,station){
  configure(lake)
  enter(false,station??start)
+ if(loaded&&!lake&&!photoTrial)showArt(aiOn)
 }
 function switchTo(lake){
  const hash=lake?'#nghia-tan-walk':'#loop-walk'
