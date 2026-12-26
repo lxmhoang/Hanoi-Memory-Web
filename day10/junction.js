@@ -54,7 +54,7 @@ export async function street(){
   groups[group].push(a)
   if(node.name==='TranCung30m_west_road'){
    // Mirror the paving outside the model, leaving UV scale on the real section intact.
-   for(const dir of [-1,1]){
+   for(const dir of [1]){
     const paving=[]
     for(let t=0;t<54;t++){
      if(dir===1&&((t>=12&&t<30)||(t>=36&&t<42)))continue
@@ -82,6 +82,7 @@ export function openMouth(a){
  for(let i=0;i<a.length;i+=18){
   const x=(a[i]+a[i+6]+a[i+12])/3,y=(a[i+1]+a[i+7]+a[i+13])/3
   const floor=i>=157*18&&i<169*18
+  if(i>=460000*18&&i<501000*18&&x>53.2)continue
   if(i>=460000*18&&i<501000*18&&x<-.12){
    if(i>=464000*18&&i<498159*18&&y<-1){
     for(let j=i;j<i+18;j++)trees.push(a[j])
@@ -112,14 +113,14 @@ export function openMouth(a){
  for(let j=0;j<4;j++){
   instance(far,0,8.65*j,1,1,1-.105*j)
   instance(far,-14.8,8.65*j,-1,1,.72+.09*j)
-  instance(far,0,-39.6-8.65*j,1,-1,.8)
-  instance(far,-14.8,-39.6-8.65*j,-1,-1,.93)
+
+
  }
- for(const [x,y,k] of [[-13.7,1,1],[-13.7,7,1.27],[-1.24,6,.9],[-1,13,1.27],[-12.5,19,1.65],[-3,24,1.45],[-10,31,1.9],[-12,-43,1.18],[-2,-46,1.3],[-8,-54,1.9]]){
+ for(const [x,y,k] of [[-13.7,1,1],[-13.7,7,1.27],[-1.24,6,.9],[-1,13,1.27],[-12.5,19,1.65],[-3,24,1.45],[-10,31,1.9]]){
   instance(trees,x+4*k,y+4.72*k,k,k,k)
  }
  // Turn the existing background facades across the distant ends of the scene.
- for(const sign of [-1,1])for(let n=0;n<3;n++){
+ for(const sign of [1])for(let n=0;n<3;n++){
   const proxy=new Float32Array(far)
   for(let j=0;j<proxy.length;j+=6){
    const t=proxy[j]

@@ -1,6 +1,6 @@
-import {street,route,start,end,openMouth} from './junction.js?v=join1'
+import {street,openMouth} from './junction.js?v=full1'
+import {route,start,end,stops,city,boulevard,remainder,loop,setPath} from './itinerary.js?v=full1'
 let direction=1,streetMeshes=[],colliders=[],turn=0
-const stops=[['Trần Cung · 30 m',start],['Trần Cung · 15 m',start+15],['Cửa ngõ 82',0]]
 const $=id=>document.getElementById(id),{sin,cos,PI,abs,min,max,atan2,floor,hypot}=Math,clamp=(n,a,b)=>max(a,min(b,n)),view=$('view'),forceCpu=new URLSearchParams(location.search).has('cpu'),g=forceCpu?null:view.getContext('webgl2',{antialias:true,alpha:true}),msg=$('msg'),stop=$('stop'),seek=$('seek'),play=$('play')
 let data=[]
 function box(x,y,z,w,l,h,k,a=0,b=0){
@@ -115,12 +115,12 @@ function draw(o,ex,ey,s,c,f,aspect,far=145){
  }
  window.__cull={drawn,total:o.n/3}
 }
-async function unpack(parts){
+async function unpack(parts,scale=400){
  let bufs=await Promise.all(parts.map(async name=>{let r=await fetch(name);if(!r.ok)throw Error('Tải cảnh thất bại');return r.arrayBuffer()}))
  let raw=await new Response(new Blob(bufs).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
  let n=raw.byteLength/21,v=new Int16Array(raw,0,n*9),rgb=new Uint8Array(raw,n*18),a=new Float32Array(n*18)
  for(let j=0;j<3;j++)for(let i=0,u=0;i<n*3;i++){
- u+=v[j*n*3+i];a[i*6+j]=u/400;a[i*6+j+3]=rgb[3*Math.floor(i/3)+j]/255
+ u+=v[j*n*3+i];a[i*6+j]=u/scale;a[i*6+j+3]=rgb[3*Math.floor(i/3)+j]/255
  }
  return a
 }
@@ -242,7 +242,7 @@ function selectRow(value,first=false){
  let b=document.createElement('button');b.setAttribute('aria-label',name);b.innerHTML='<img alt="" src="'+url(i)+'"><span>'+nums(i)+'</span>';b.onclick=()=>show(i);$('strip').append(b)
  if(i<10)stop.add(new Option(nums(i)+' · '+name,i))
 })
- if(active){move(0);camera(true)}
+ if(active){leaveFree();move(0);camera(true)}
  else show(edges.findLastIndex(x=>x<=pos))
 }
 function along(){return right?[3.65,43.3]:[6.25,22.52,42.84]}
@@ -267,6 +267,37 @@ function setMode(v){
  msg.hidden=!v||loaded;dirty=true
 }
 function current(){return max(0,edges.findLastIndex(x=>x<=d))}
+let free=null,steer=0,speed=1
+const rate=$('speed')
+rate.onclick=()=>{speed=speed===1?3:speed===3?8:1;rate.textContent=speed+'×'}
+function leaveFree(){
+ if(free)setDirection(cos(free.a-route(d)[2])<0?-1:1)
+ free=null;steer=0;$('free').setAttribute('aria-pressed','false');$('free').textContent='Tự do'
+}
+function roam(){
+ if(!loaded||free)return
+ const [x,y,a]=route(d)
+ free={x,y,a:a+(direction<0?PI:0)+orbit}
+ camera(false);toggle(false)
+ $('free').setAttribute('aria-pressed','true');$('free').textContent='Về tuyến'
+}
+$('free').onclick=()=>{if(free){leaveFree();move(0);camera(false)}else roam()}
+// Stay near the walkable route. Test the next step against solid walls.
+function stepFree(ds){
+ const {x,y,a}=free,dx=sin(a)*ds,dy=cos(a)*ds
+ let best=Infinity,next=d
+ for(let j=-12;j<=12;j++){
+  const u=clamp(d+j*.15,start,end),[vx,vy]=route(u),dist=hypot(x+dx-vx,y+dy-vy)
+  if(dist<best){best=dist;next=u}
+ }
+ if(best>(d<loop&&d>0?3.5:9))return
+ for(const col of colliders){
+  const [u,v]=camClip(col,x,y,1,x+dx+sin(a)*.23,y+dy+cos(a)*.23,1)
+  if(hypot(u-x,v-y)<ds+.22)return
+ }
+ free.x+=dx;free.y+=dy;d=next===start?loop-start:next
+}
+
 function streetMesh({a,img}){
  const obj=chunked(a)
  if(g){
@@ -289,7 +320,7 @@ function corner(){
  box(.13,1.82,0,.22,3.58,3.21,0xe9dfc7)
  box(.99,2.38,3.21,.17,2.22,4.02,0xe8dbbc)
  box(-7,37,0,28,1,10,0xc6c6ba)
- box(-7,-64,0,28,1,10,0xced1c5)
+ box(44,-10,-.075,3.2,13,.07,0x969593)
  // Continue the existing campus fence on the far side of the junction.
  box(-14.13,9,0,.22,24,.59,0x9b9b89)
  for(let i=0;i<15;i++){
@@ -302,7 +333,7 @@ function corner(){
 function setDirection(dir){
  direction=dir;face=dir
  $('reverse').textContent=dir===1?'↶ Quay lại':'↷ Quay lại'
- $('reverse').title=dir===1?'Đi về phía Nguyễn Phong Sắc':'Đi vào ngõ 82'
+ $('reverse').title=dir===1?'Đi ngược tuyến':'Đi xuôi tuyến'
 }
 function clipAll(x,y,ex,ey,ez){
  for(const c of colliders)[ex,ey,ez]=camClip(c,x,y,1.38,ex,ey,ez)
@@ -312,15 +343,17 @@ async function enter(side,from=null){
  if(side&&index<10)d=centers[index]
  else d=index<10?max(2,centers[index]-2):along()[index-10]
  if(from!==null)d=from
- setDirection(from===0?-1:1);turn=0;camera(side&&index<10)
+ leaveFree();setDirection(1);turn=0;camera(side&&index<10)
  if(side&&index>=10){orbit=(right?[.44,2.6]:[-.44,-.63,-2.56])[index-10];pitch=-.08}
  setMode(true)
  if(loaded||loading)return
- msg.textContent='Đang tải Trần Cung và ngõ 82…';loading=true
+ msg.textContent='Đang mở tuyến ngõ 82 – Trần Cung – hồ Nghĩa Tân…';loading=true
  try{
  if(g){loc=program();actor=g.createBuffer()}
  const baking=loadBake().catch(e=>{console.warn(e);return null})
- let [arr,road]=await Promise.all([unpack(Array.from({length:12},(_,i)=>'row'+i+'.bin')),street()])
+ let [arr,road,old,tc,points]=await Promise.all([unpack(Array.from({length:12},(_,i)=>'row'+i+'.bin')),street(),
+  unpack(Array.from({length:8},(_,i)=>'../ngo0'+i),200),unpack(Array.from({length:4},(_,i)=>'../trancung0'+i),200),fetch('../path.json').then(r=>r.json())])
+ setPath(points)
  // End the overlapping alley slab just below street level.
  for(let i=635012*18+2;i<635014*18;i+=6)arr[i]-=.003
  const bake=await baking
@@ -330,6 +363,10 @@ async function enter(side,from=null){
  const join=corner()
  streetMeshes=[...road.map(streetMesh),chunked(join)]
  colliders=[col,...road.map(o=>collider(o.a)),collider(join)]
+ const rest=remainder(old)
+ old=null;arr=null;data=[];city(box)
+ const draft=new Float32Array(data);data=[]
+ for(const part of [rest,boulevard(tc),draft]){streetMeshes.push(chunked(part));colliders.push(collider(part))}
  loaded=true;resize();msg.hidden=true;requestAnimationFrame(frame)
  }catch(e){msg.textContent='Chưa tải được mô hình. Nhấn Đi bộ 3D để thử lại.';console.error(e)}
  finally{loading=false}
@@ -338,21 +375,25 @@ let lastHorizon
 function frame(now){
  requestAnimationFrame(frame)
  let dt=min(.2,(now-last)/1000);last=now
- if(!active||(!dirty&&!auto&&!held))return
+ if(!active||(!dirty&&!auto&&!held&&!steer))return
  let old=d
- d=clamp(d+direction*(held||Number(auto))*dt*1.62,start,end)
+ if(free){
+  free.a+=steer*dt*2.25
+  if(held)stepFree(dt*1.62)
+ }else d=clamp(d+direction*(held||Number(auto)*speed)*dt*1.62,start,end)
  if(auto&&d===(direction>0?end:start))toggle(false)
- if(d!==old){phase+=(d-old)*4.14;face=Math.sign(d-old)}
+ if(free){face=1;if(held)phase+=dt*6.7}else if(d!==old){phase+=abs(d-old)*4.14;face=Math.sign(d-old)}
  turn*=Math.exp(-dt*5)
  if(abs(turn)<.002)turn=0
  dirty=d!==old||turn!==0
- let i=current(),onRoad=d<0
- const [x,y,heading]=route(d)
- stop.selectedIndex=onRoad?(d<start+12?0:d<-6?1:2):i+stops.length
- $('name').textContent=onRoad?(d<-6?'Trần Cung':'Cửa ngõ 82'):names[i]
+ let i=current(),onRoad=d<0||d>53
+ const [x,y,heading]=free?[free.x,free.y,free.a]:route(d)
+ const j=max(0,stops.findLastIndex(([,m])=>m<=d+.03))
+ stop.selectedIndex=onRoad?j:i+stops.length
+ $('name').textContent=free?'Kéo để xoay · Giữ ↑ để đi':onRoad?stops[j][0]:names[i]
  seek.value=d;$('meter').textContent=Math.round(d-start)+' m'
  const behind=route(d-direction*3.84)
- const follow=atan2(x-behind[0],y-behind[1])
+ const follow=free?heading:atan2(x-behind[0],y-behind[1])
  let aspect=view.width/view.height,yaw=(inspect?heading+(right?PI/2+.095:-PI/2+.13):follow+turn)+orbit,s=sin(yaw),c=cos(yaw),p=sin(pitch),q=cos(pitch),f=inspect?min(1.62,8.3*aspect/(onRoad?8:widths[i])):min(1.4,1.05+aspect*.24)
  // Follow camera elevation so the horizon remains below the blue sky.
  const horizon=Math.round(50-50*f*p/q)
@@ -363,7 +404,7 @@ function frame(now){
  else [ex,ey,ez]=clipAll(x,y,x-s*dist,y-c*dist,1.08+dist*(.18+pitch))
  let objs=[mesh,...streetMeshes]
  if(!inspect){
- data=[];person(x,y,heading+(face===1?0:PI),phase,d!==old?1:0);objs.push(buffer(new Float32Array(data),actor))
+ data=[];person(x,y,heading+(face===1?0:PI),phase,held||d!==old?1:0);objs.push(buffer(new Float32Array(data),actor))
  }
  if(cpu)cpu(objs,ex,ey,ez,s,c,p,q,f)
  else{
@@ -372,25 +413,33 @@ function frame(now){
  for(let o of objs)draw(o,ex,ey,s,c,f,aspect,120)
  }
 }
-function move(v){held=v;toggle(false);dirty=true}
-$('gallery').onclick=()=>{if(active){setMode(false);show(current())}}
-$('walk').onclick=()=>{if(!active||!loaded)enter(false);else camera(false)}
+function move(v){
+ if(v<0&&loaded)$('reverse').onclick()
+ if(v&&inspect)camera(false)
+ held=abs(v);toggle(false);dirty=true
+}
+$('gallery').onclick=()=>{if(active){leaveFree();setMode(false);show(current())}}
+$('walk').onclick=()=>{if(!active||!loaded)enter(false);else{leaveFree();camera(false)}}
 $('visit').onclick=()=>enter(true)
-$('home').onclick=()=>camera(!inspect)
+$('home').onclick=()=>{leaveFree();camera(!inspect)}
 $('reverse').onclick=()=>{
+ if(!loaded)return
+ if(free){free.a+=PI;turn=PI;dirty=true;return}
  const old=direction;setDirection(-direction);camera(false)
  const a=route(d-old*3.84),b=route(d+old*3.84),[x,y]=route(d)
  const delta=atan2(x-a[0],y-a[1])-atan2(x-b[0],y-b[1])
  turn=atan2(sin(delta),cos(delta))
 }
 play.onclick=()=>{
+ if(!loaded)return
+ if(free){leaveFree();camera(false)}
  if(d>=end&&direction>0||d<=start&&direction<0)$('reverse').onclick()
  if(!auto&&inspect)camera(false);toggle(!auto)
 }
-stop.onchange=()=>{const road=stop.value.startsWith('s')
+stop.onchange=()=>{leaveFree();const road=stop.value.startsWith('s')
  d=road?stops[+stop.value.slice(1)][1]:centers[+stop.value]
  move(0);turn=0;setDirection(1);camera(!road);stop.blur()}
-seek.min=start;seek.max=end;seek.oninput=()=>{move(0);d=+seek.value}
+seek.min=start;seek.max=end;seek.oninput=()=>{leaveFree();camera(false);move(0);d=+seek.value}
 for(let [i,b] of [...$('pad').children].entries()){
  b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);move(i?-1:1)}
  b.onlostpointercapture=b.onpointercancel=b.onpointerup=()=>move(0)
@@ -400,19 +449,21 @@ let keys={w:1,s:-1,ArrowUp:1,ArrowDown:-1}
 window.onkeydown=e=>{
  if(!active){if(e.key==='ArrowLeft'||e.key==='ArrowRight')show(index+(e.key==='ArrowLeft'?-1:1));return}
  if(e.target===stop)return
- if(keys[e.key]){e.preventDefault();move(keys[e.key])}
+ if(['a','d','ArrowLeft','ArrowRight'].includes(e.key)){
+  e.preventDefault();roam();steer=['a','ArrowLeft'].includes(e.key)?-1:1;dirty=true;return
+ }
+ if(keys[e.key]){e.preventDefault();if(!e.repeat)move(keys[e.key])}
 }
-window.onkeyup=e=>{if(keys[e.key])move(0)}
-window.onblur=()=>move(0)
+window.onkeyup=e=>{if(['a','d','ArrowLeft','ArrowRight'].includes(e.key))steer=0;if(keys[e.key])move(0)}
+window.onblur=()=>{steer=0;move(0)}
 let drag=null,px,py
 view.onpointerdown=e=>{if(drag!==null)return;drag=e.pointerId;view.setPointerCapture(drag);px=e.clientX;py=e.clientY}
-view.onpointermove=e=>{if(e.pointerId!==drag)return;orbit-=(e.clientX-px)*.007;if(inspect)orbit=clamp(orbit,-1.15,1);pitch=clamp(pitch+(e.clientY-py)*.004,inspect?-.95:-.24,.54);px=e.clientX;py=e.clientY;dirty=true}
+view.onpointermove=e=>{if(e.pointerId!==drag)return;if(free)free.a-=(e.clientX-px)*.007;else orbit-=(e.clientX-px)*.007;if(inspect)orbit=clamp(orbit,-1.15,1);pitch=clamp(pitch+(e.clientY-py)*.004,inspect?-.95:-.24,.54);px=e.clientX;py=e.clientY;dirty=true}
 view.onpointerup=view.onpointercancel=view.onlostpointercapture=()=>drag=null
 window.onresize=resize;selectRow(location.hash.startsWith('#right'),true)
-if(location.hash==='#walk')enter(false,start)
-else if(location.hash==='#out-walk')enter(false,0)
-else if(location.hash.endsWith('walk'))enter(false)
-window.onhashchange=()=>{
- if(location.hash==='#walk')enter(false,start)
- else if(location.hash==='#out-walk')enter(false,0)
+function openLink(){
+ const points={'#walk':start,'#out-walk':loop,'#loop-walk':0,'#lake-walk':stops.find(([n])=>n.startsWith('Hồ'))[1]}
+ if(location.hash.endsWith('walk'))enter(false,points[location.hash]??null)
 }
+window.onhashchange=openLink
+openLink()
