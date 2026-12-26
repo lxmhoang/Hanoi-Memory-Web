@@ -42,12 +42,16 @@ footer{white-space:nowrap}input{width:min(24vw,330px);accent-color:var(--gold)}o
 #pad button{touch-action:none}
 #free[aria-pressed=true]{background:var(--gold);color:#12212a}
 @media(max-width:600px){footer section{flex-wrap:wrap}footer section button{min-height:36px;padding:0 5px;font-size:11px;min-width:28px}#meter{font-size:12px}}
+#routes{gap:5px}
+#routes button{min-width:98px;font-size:14px;padding:0 14px}
+header:has(#routes:not([hidden])){width:fit-content;max-width:94vw;margin:auto;justify-content:center;border-radius:21px}
+@media(max-width:740px){header:has(#routes:not([hidden])){flex-direction:column;gap:5px}#routes button{min-width:110px;min-height:38px}#place{font:600 13px system-ui}}
 </style>
 <canvas id="view" hidden></canvas>
 <div id="album"><div id="stage"><img id="photo" alt="Phối cảnh nhà 84" src="Can01.webp"></div><div id="strip"></div></div>
-<header><a href="../#menu">‹ Menu</a><div id="place"><small>NGÕ 82　/　TRẦN CUNG　/　NGHĨA TÂN</small><span id="name">84 Trần Cung</span></div><nav><button id="left">Trái</button><button id="right">Phải</button><button id="gallery" aria-pressed="true">Ảnh Blender</button><button id="walk" aria-pressed="false">Đi bộ 3D</button></nav></header>
+<header><nav id="routes" hidden aria-label="Chọn vòng đi bộ"><button id="alley" aria-pressed="true">Ngõ 82</button><button id="lake" aria-pressed="false">Nghĩa Tân</button></nav><a id="menu" href="../#menu">‹ Menu</a><div id="place"><small>ĐI BỘ 3D</small><span id="name">84 Trần Cung</span></div><nav id="photos"><button id="left">Trái</button><button id="right">Phải</button><button id="gallery" aria-pressed="true">Ảnh Blender</button><button id="walk" aria-pressed="false">Đi bộ 3D</button></nav></header>
 <div id="caption"><button id="prev" aria-label="Ảnh trước">‹</button><span id="count"></span><button id="next" aria-label="Ảnh sau">›</button><button id="visit">Đến đây 3D</button><a id="large" target="_blank" rel="noopener">Mở ảnh</a></div>
 <div id="msg" hidden></div>
 <div id="pad" hidden><button aria-label="Đi tới">↑</button><button aria-label="Quay đầu và đi">↓</button></div>
 <footer hidden id="controls"><select id="stop" aria-label="Chọn chặng"></select><section><button id="reverse">↶ Quay lại</button><button id="play">▶ Tự đi</button><button id="free" aria-pressed="false">Tự do</button><button id="speed">1×</button><button id="home" aria-label="Đổi góc nhìn">Nhìn nhà</button></section><input id="seek" type="range" aria-label="Vị trí trên tuyến" min="0" max="51" step=".05" value="0"><output id="meter"></output></footer>
-<script type="module" src="tour.js?v=full1"></script></html>
+<script type="module" src="tour.js?v=two1"></script></html>

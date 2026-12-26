@@ -41,7 +41,13 @@ for(let i=1;i<nodes.length;i++){
  if(i===5)stops.push(['Hồ Nghĩa Tân · ven hồ',line.at(-11)[2]-95],['Góc hồ',line.at(-11)[2]])
  else if(![8,9,10,13].includes(i+1))stops.push([label,line.at(next?-11:-1)[2]])
 }
-export const end=line.at(-1)[2]
+// Follow the same Trần Cung pavement back from the intersection.
+const last=line.at(-1)
+const back=last[2]+hypot(last[0]-origin[0],last[1]-origin[1])
+line.push([origin[0],origin[1],back])
+export const end=back-start
+stops.push(['Trần Cung · về ngõ 82',back],['Cửa ngõ 82 · kết thúc',end])
+
 // Match the diagonal return street to the gap between the existing facades.
 function align(x,y){
  const t=max(0,min(1,(y+24)/12,(-y-6)/6))
@@ -69,6 +75,7 @@ function pos(d){
   return [p[0]+t*(u-p[0]),p[1]+t*(-2.18-p[1])]
  }
  if(d<=exit)return approach(loop-d)
+ if(d>=back)return approach(d-end)
  return sample(line,d)
 }
 export function route(d){

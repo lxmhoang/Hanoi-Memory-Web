@@ -1,5 +1,8 @@
 import {street,openMouth} from './junction.js?v=full1'
-import {route,start,end,stops,city,boulevard,remainder,loop,setPath} from './itinerary.js?v=full1'
+import {route,start as approachStart,end as finish,stops as allStops,city,boulevard,remainder,loop,setPath} from './itinerary.js?v=two1'
+const alleyStops=allStops.filter(([,m])=>m>=0&&m<loop).concat([['Cửa ngõ 82 · kết thúc',loop]])
+const lakeStops=[['Trần Cung · đầu ngõ 82',loop],...allStops.filter(([,m])=>m>loop)]
+let start=0,end=loop,stops=alleyStops
 let direction=1,streetMeshes=[],colliders=[],turn=0
 const $=id=>document.getElementById(id),{sin,cos,PI,abs,min,max,atan2,floor,hypot}=Math,clamp=(n,a,b)=>max(a,min(b,n)),view=$('view'),forceCpu=new URLSearchParams(location.search).has('cpu'),g=forceCpu?null:view.getContext('webgl2',{antialias:true,alpha:true}),msg=$('msg'),stop=$('stop'),seek=$('seek'),play=$('play')
 let data=[]
@@ -240,8 +243,13 @@ function selectRow(value,first=false){
  stops.forEach(([label],j)=>stop.add(new Option(label,'s'+j)))
  names.forEach((name,i)=>{
  let b=document.createElement('button');b.setAttribute('aria-label',name);b.innerHTML='<img alt="" src="'+url(i)+'"><span>'+nums(i)+'</span>';b.onclick=()=>show(i);$('strip').append(b)
- if(i<10)stop.add(new Option(nums(i)+' · '+name,i))
+ if(start===0&&i<10)stop.add(new Option(nums(i)+' · '+name,i))
 })
+ if(!start){
+  stop.add(new Option(right?'Xem bên trái':'Xem bên phải','side'))
+  stop.add(new Option('Ảnh Blender','album'))
+ }
+ stop.add(new Option('Menu khác','menu'))
  if(active){leaveFree();move(0);camera(true)}
  else show(edges.findLastIndex(x=>x<=pos))
 }
@@ -260,6 +268,8 @@ function resize(){
 }
 function camera(side){turn=0;inspect=side;orbit=0;pitch=side?-.16:.14;dirty=true;$('home').textContent=side?'Theo người':'Nhìn nhà'}
 function setMode(v){
+ $('routes').hidden=!v
+ $('menu').hidden=$('photos').hidden=v
  active=v;held=0;toggle(false)
  for(let id of ['controls','pad','view'])$(id).hidden=!v
  for(let id of ['album','caption'])$(id).hidden=v
@@ -295,7 +305,7 @@ function stepFree(ds){
   const [u,v]=camClip(col,x,y,1,x+dx+sin(a)*.23,y+dy+cos(a)*.23,1)
   if(hypot(u-x,v-y)<ds+.22)return
  }
- free.x+=dx;free.y+=dy;d=next===start?loop-start:next
+ free.x+=dx;free.y+=dy;d=next
 }
 
 function streetMesh({a,img}){
@@ -340,6 +350,7 @@ function clipAll(x,y,ex,ey,ez){
  return [ex,ey,ez]
 }
 async function enter(side,from=null){
+ if(from===null&&start!==0)configure(false)
  if(side&&index<10)d=centers[index]
  else d=index<10?max(2,centers[index]-2):along()[index-10]
  if(from!==null)d=from
@@ -368,7 +379,7 @@ async function enter(side,from=null){
  const draft=new Float32Array(data);data=[]
  for(const part of [rest,boulevard(tc),draft]){streetMeshes.push(chunked(part));colliders.push(collider(part))}
  loaded=true;resize();msg.hidden=true;requestAnimationFrame(frame)
- }catch(e){msg.textContent='Chưa tải được mô hình. Nhấn Đi bộ 3D để thử lại.';console.error(e)}
+ }catch(e){msg.textContent='Chưa tải được mô hình. Chọn lại vòng đi bộ để thử lại.';console.error(e)}
  finally{loading=false}
 }
 let lastHorizon
@@ -386,12 +397,12 @@ function frame(now){
  turn*=Math.exp(-dt*5)
  if(abs(turn)<.002)turn=0
  dirty=d!==old||turn!==0
- let i=current(),onRoad=d<0||d>53
+ let i=current(),onRoad=d<=.03||d>53
  const [x,y,heading]=free?[free.x,free.y,free.a]:route(d)
  const j=max(0,stops.findLastIndex(([,m])=>m<=d+.03))
  stop.selectedIndex=onRoad?j:i+stops.length
  $('name').textContent=free?'Kéo để xoay · Giữ ↑ để đi':onRoad?stops[j][0]:names[i]
- seek.value=d;$('meter').textContent=Math.round(d-start)+' m'
+ seek.value=d-start;$('meter').textContent=Math.round(d-start)+' m'
  const behind=route(d-direction*3.84)
  const follow=free?heading:atan2(x-behind[0],y-behind[1])
  let aspect=view.width/view.height,yaw=(inspect?heading+(right?PI/2+.095:-PI/2+.13):follow+turn)+orbit,s=sin(yaw),c=cos(yaw),p=sin(pitch),q=cos(pitch),f=inspect?min(1.62,8.3*aspect/(onRoad?8:widths[i])):min(1.4,1.05+aspect*.24)
@@ -415,6 +426,8 @@ function frame(now){
 }
 function move(v){
  if(v<0&&loaded)$('reverse').onclick()
+ if(v&&!free&&direction<0&&d===start)d=end
+ else if(v&&!free&&direction>0&&d===end)d=start
  if(v&&inspect)camera(false)
  held=abs(v);toggle(false);dirty=true
 }
@@ -433,13 +446,18 @@ $('reverse').onclick=()=>{
 play.onclick=()=>{
  if(!loaded)return
  if(free){leaveFree();camera(false)}
- if(d>=end&&direction>0||d<=start&&direction<0)$('reverse').onclick()
+ if(d>=end&&direction>0)d=start
+ else if(d<=start&&direction<0)d=end
  if(!auto&&inspect)camera(false);toggle(!auto)
 }
-stop.onchange=()=>{leaveFree();const road=stop.value.startsWith('s')
+stop.onchange=()=>{leaveFree()
+ if(stop.value==='side'){selectRow(!right);return}
+ if(stop.value==='album'){$('gallery').onclick();return}
+ if(stop.value==='menu'){location.href='../#menu';return}
+ const road=stop.value.startsWith('s')
  d=road?stops[+stop.value.slice(1)][1]:centers[+stop.value]
  move(0);turn=0;setDirection(1);camera(!road);stop.blur()}
-seek.min=start;seek.max=end;seek.oninput=()=>{leaveFree();camera(false);move(0);d=+seek.value}
+seek.min=0;seek.oninput=()=>{leaveFree();camera(false);move(0);d=clamp(start+Number(seek.value),start,end)}
 for(let [i,b] of [...$('pad').children].entries()){
  b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);move(i?-1:1)}
  b.onlostpointercapture=b.onpointercancel=b.onpointerup=()=>move(0)
@@ -460,10 +478,33 @@ let drag=null,px,py
 view.onpointerdown=e=>{if(drag!==null)return;drag=e.pointerId;view.setPointerCapture(drag);px=e.clientX;py=e.clientY}
 view.onpointermove=e=>{if(e.pointerId!==drag)return;if(free)free.a-=(e.clientX-px)*.007;else orbit-=(e.clientX-px)*.007;if(inspect)orbit=clamp(orbit,-1.15,1);pitch=clamp(pitch+(e.clientY-py)*.004,inspect?-.95:-.24,.54);px=e.clientX;py=e.clientY;dirty=true}
 view.onpointerup=view.onpointercancel=view.onlostpointercapture=()=>drag=null
-window.onresize=resize;selectRow(location.hash.startsWith('#right'),true)
+window.onresize=resize
+function configure(lake){
+ leaveFree()
+ start=lake?loop:0;end=lake?finish:loop;stops=lake?lakeStops:alleyStops
+ $('alley').setAttribute('aria-pressed',String(!lake))
+ $('lake').setAttribute('aria-pressed',String(lake))
+ seek.max=end-start;seek.value=0
+ selectRow(right||false,true)
+}
+function choose(lake,station){
+ configure(lake)
+ enter(false,station??start)
+}
+function switchTo(lake){
+ const hash=lake?'#nghia-tan-walk':'#loop-walk'
+ if(location.hash!==hash)history.replaceState(null,'',hash)
+ choose(lake)
+}
+$('alley').onclick=()=>switchTo(false)
+$('lake').onclick=()=>switchTo(true)
 function openLink(){
- const points={'#walk':start,'#out-walk':loop,'#loop-walk':0,'#lake-walk':stops.find(([n])=>n.startsWith('Hồ'))[1]}
- if(location.hash.endsWith('walk'))enter(false,points[location.hash]??null)
+ const hash=location.hash
+ if(hash==='#lake-walk')choose(true,lakeStops.find(([n])=>n.startsWith('Hồ'))[1])
+ else if(hash==='#walk')choose(true,finish+approachStart)
+ else if(hash==='#out-walk'||hash==='#nghia-tan-walk')choose(true)
+ else if(hash==='#right'||hash==='#left'){setMode(false);selectRow(hash==='#right',true)}
+ else choose(false)
 }
 window.onhashchange=openLink
 openLink()

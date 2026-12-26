@@ -1,5 +1,5 @@
 <!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Hà Nội • Dạo phố 3D</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2311212b'/%3E%3Cpath d='M16 5l9 20-9-4-9 4z' fill='%23ffcf70'/%3E%3C/svg%3E">
-<script>if(!location.hash)location.replace('day10/?v=full1#loop-walk')</script>
+<script>if(!location.hash)location.replace('day10/?v=two1#loop-walk')</script>
 <style>
 *{box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:#18252c;color:#fff;font:15px system-ui;overflow:hidden;--a:#ffcf70;--b:#11212bef}
@@ -27,9 +27,11 @@ header{right:10px}
 aside{top:calc(max(16px,env(safe-area-inset-top)) + 168px)}
 }
 #walk51{color:var(--a);box-shadow:inset 0 0 0 1px var(--a)}
+header section:first-of-type{display:flex}#legacy{display:none}
+#extras{position:fixed;right:12px;bottom:100px;max-width:50vw}
 </style>
 <canvas id="view"></canvas>
-<header><small>HÀ NỘI　 /　 DẠO PHỐ 3D</small><h1 id="place">Ngõ 82 Trần Cung</h1><section><button id="lane" class="active">Ngõ 82 · 338 m</button><button id="walk51" onclick="location.href='day10/?v=full1#loop-walk'">Đi bộ 3D</button><button onclick="location.href='day10/?v=full1#right'">Ảnh hai bên</button><button id="city">Bản đồ nháp</button><button id="house">Ảnh nhà 84</button><button onclick="location.href='nha84.html'">Nhà 84 (3D)</button><button onclick="location.href='day10/?v=full1#out-walk'">Ra Trần Cung</button><button onclick="location.href='day10/?v=full1#lake-walk'">Đến hồ</button></section></header>
+<header><small>HÀ NỘI　 /　 DẠO PHỐ 3D</small><h1 id="place">Ngõ 82 Trần Cung</h1><section><button onclick="location.href='day10/?v=two1#loop-walk'">Ngõ 82</button><button onclick="location.href='day10/?v=two1#nghia-tan-walk'">Nghĩa Tân</button></section></header><div id="legacy" hidden><button id="lane" class="active"></button><button id="city"></button><button id="house"></button></div><select id="extras" aria-label="Công cụ khác" onchange="if(this.value.startsWith('page:'))location.href=this.value.slice(5);else if(this.value)document.getElementById(this.value).click();this.selectedIndex=0"><option value="">Công cụ khác</option><option value="lane">Bản đồ ngõ</option><option value="city">Bản đồ nháp</option><option value="page:day10/?v=two1#right">Ảnh hai bên</option><option value="house">Ảnh nhà 84</option><option value="page:nha84.html">Nhà 84 (3D)</option></select>
 <aside><canvas width="360" height="360" id="map"></canvas><select id="stop" aria-label="Đến chặng"></select></aside>
 <div id="pad"><button aria-label="Đi tới">↑</button><button aria-label="Đi ngược">↓</button></div>
 <footer><section><button id="play">▶ Tự đi</button><button id="rate">1×</button><button id="home" aria-label="Đặt lại góc nhìn">↻</button><input id="seek" type="range" aria-label="Vị trí" min="0" step=".1" value="0"><output id="meter"></output></section><p>Giữ ↑ ↓ để đi lại　·　Kéo để xoay camera　·　Chọn chặng trên bản đồ</p></footer>
