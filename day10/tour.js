@@ -131,24 +131,47 @@ function program(){
  g.linkProgram(p);g.useProgram(p);g.enable(g.DEPTH_TEST)
  return Object.fromEntries(['eye','F','R','U'].map(n=>[n,g.getUniformLocation(p,n)]))
 }
-const names=['84 Trần Cung','Phong thủy · Số 1','Hair Studio · Số 3','Cửa sắt bốn cánh','Giặt là Hạnh Phúc','Trụ gạch · Số 9','Cổng vòm','Cổng nan ngang · Số 15','Hai lối vào trước ngách','Nhà vàng bên kia ngách','Từ nhà 84 đi vào','Dưới những ban công','Từ ngách nhìn trở ra']
-const centers=[6.13,12.72,16.42,19.77,23.02,26.52,30.07,34.07,39.22,48.91]
-const edges=[0,10.82,14.62,18.22,21.32,24.72,28.32,31.82,36.32,43.72]
-const widths=[5.58,4.84,4.68,4.24,4.54,4.88,4.85,5.46,6.95,9.51]
+const leftRow={
+names:['84 Trần Cung','Phong thủy · Số 1','Hair Studio · Số 3','Cửa sắt bốn cánh','Giặt là Hạnh Phúc','Trụ gạch · Số 9','Cổng vòm','Cổng nan ngang · Số 15','Hai lối vào trước ngách','Nhà vàng bên kia ngách','Từ nhà 84 đi vào','Dưới những ban công','Từ ngách nhìn trở ra'],
+centers:[6.13,12.72,16.42,19.77,23.02,26.52,30.07,34.07,39.22,48.91],
+edges:[0,10.82,14.62,18.22,21.32,24.72,28.32,31.82,36.32,43.72],
+widths:[5.58,4.84,4.68,4.24,4.54,4.88,4.85,5.46,6.95,9.51],
+}
+const rightRow={
+ names:['Bảng tin đầu ngõ','Cổng sắt xanh','Tôn xanh · Số 4','Cửa hàng gia vị','Mái bạt xanh','Sân cây · Tường hoa gió','Cửa xếp · Số 12','Ô kính mờ','Quán nước cạnh ngách','Cổng cong · Số 14','Từ bảng tin đi vào','Từ ngách nhìn ra'],
+ centers:[6.87,13,16.62,20.17,23.15,27.1,32.12,36.32,40.45,48.1],
+ edges:[0,11,15,18.25,22.1,24.2,30,34.23,38.41,45.8],
+ widths:[8.53,5.1,4.53,4.98,4.22,6.78,5.24,5.19,5.5,6.7]
+}
+let right,names,centers,edges,widths
 let index=0,loaded=false,loading=false,active=false,auto=false,held=0,d=4,phase=0,face=1,orbit=0,pitch=.14,inspect=false,dirty=true,mesh,col,actor,loc,last=0
-let nums=i=>String(i+1).padStart(2,'0'),url=i=>'Can'+nums(i)+'.webp'
+let nums=i=>String(i+1).padStart(2,'0'),url=i=>'Can'+nums(i+(right?13:0))+'.webp'
 function show(i){
- index=(i+13)%13
+ index=(i+names.length)%names.length
  $('photo').src=$('large').href=url(index);$('photo').alt=$('name').textContent=names[index]
- $('count').textContent=nums(index)+' / 13'
+ $('count').textContent=nums(index)+' / '+names.length
  let t=$('strip').children[index]
  for(let b of $('strip').children)b.classList.toggle('on',b===t)
  t.scrollIntoView({block:'nearest',inline:'nearest'})
 }
-names.forEach((name,i)=>{
+function selectRow(value,first=false){
+ const pos=first?0:active?d:index<10?centers[index]:along()[index-10]
+ right=value
+ ;({names,centers,edges,widths}=right?rightRow:leftRow)
+ $('left').setAttribute('aria-pressed',String(!right))
+ $('right').setAttribute('aria-pressed',String(right))
+ $('strip').replaceChildren()
+ stop.replaceChildren()
+ names.forEach((name,i)=>{
  let b=document.createElement('button');b.setAttribute('aria-label',name);b.innerHTML='<img alt="" src="'+url(i)+'"><span>'+nums(i)+'</span>';b.onclick=()=>show(i);$('strip').append(b)
  if(i<10)stop.add(new Option(nums(i)+' · '+name,i))
 })
+ if(active){move(0);camera(true)}
+ else show(edges.findLastIndex(x=>x<=pos))
+}
+function along(){return right?[3.65,43.3]:[6.25,22.52,42.84]}
+$('left').onclick=()=>selectRow(false)
+$('right').onclick=()=>selectRow(true)
 $('photo').onclick=()=>$('large').click()
 $('prev').onclick=()=>show(index-1);$('next').onclick=()=>show(index+1)
 let sx=0
@@ -170,15 +193,15 @@ function setMode(v){
 function current(){return edges.findLastIndex(x=>x<=d)}
 async function enter(side){
  if(side&&index<10)d=centers[index]
- else d=index<10?max(2,centers[index]-2):[6.25,22.52,42.84][index-10]
+ else d=index<10?max(2,centers[index]-2):along()[index-10]
  face=1;camera(side&&index<10)
- if(side&&index>=10){orbit=[-.44,-.63,-2.56][index-10];pitch=-.08}
+ if(side&&index>=10){orbit=(right?[.44,2.6]:[-.44,-.63,-2.56])[index-10];pitch=-.08}
  setMode(true)
  if(loaded||loading)return
  msg.textContent='Đang tải dãy nhà 3D…';loading=true
  try{
  if(g){loc=program();actor=g.createBuffer()}
- let arr=await unpack(Array.from({length:8},(_,i)=>'mesh'+i+'.bin'))
+ let arr=await unpack(Array.from({length:12},(_,i)=>'row'+i+'.bin'))
  mesh=chunked(arr);col=collider(arr);loaded=true;resize();msg.hidden=true;requestAnimationFrame(frame)
  }catch(e){msg.textContent='Chưa tải được mô hình. Nhấn Đi bộ 3D để thử lại.';console.error(e)}
  finally{loading=false}
@@ -193,9 +216,9 @@ function frame(now){
  if(d!==old){phase+=(d-old)*4.14;face=Math.sign(d-old)}
  dirty=d!==old
  let i=current();stop.selectedIndex=i;$('name').textContent=names[i];seek.value=d;$('meter').textContent=Math.round(d)+' m'
- let aspect=view.width/view.height,yaw=(inspect?.13:PI/2)+orbit,s=sin(yaw),c=cos(yaw),p=sin(pitch),q=cos(pitch),f=inspect?min(1.62,8.3*aspect/widths[i]):min(1.4,1.05+aspect*.24)
+ let aspect=view.width/view.height,yaw=(inspect?(right?PI+.095:.13):PI/2)+orbit,s=sin(yaw),c=cos(yaw),p=sin(pitch),q=cos(pitch),f=inspect?min(1.62,8.3*aspect/widths[i]):min(1.4,1.05+aspect*.24)
  let y=-2.18,dist=3.42,ex,ey,ez
- if(inspect){ex=d-s*4.38;ey=-max(.38,c*4.38);ez=1.72}
+ if(inspect){ex=d-s*4.38;ey=right?-4.84+max(.38,-c*4.38):-max(.38,c*4.38);ez=1.72}
  else [ex,ey,ez]=camClip(col,d,y,1.38,d-s*dist,y-c*dist,1.05+dist*(.15+pitch))
  let objs=[mesh]
  if(!inspect){
@@ -233,5 +256,5 @@ let drag=null,px,py
 view.onpointerdown=e=>{if(drag!==null)return;drag=e.pointerId;view.setPointerCapture(drag);px=e.clientX;py=e.clientY}
 view.onpointermove=e=>{if(e.pointerId!==drag)return;orbit-=(e.clientX-px)*.007;if(inspect)orbit=clamp(orbit,-1.15,1);pitch=clamp(pitch+(e.clientY-py)*.004,inspect?-.95:-.24,.54);px=e.clientX;py=e.clientY;dirty=true}
 view.onpointerup=view.onpointercancel=view.onlostpointercapture=()=>drag=null
-window.onresize=resize;show(0)
-if(location.hash==='#walk')enter(false)
+window.onresize=resize;selectRow(location.hash.startsWith('#right'),true)
+if(location.hash .endsWith('walk'))enter(false)
