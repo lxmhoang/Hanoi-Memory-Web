@@ -15,7 +15,7 @@ function box(x,y,z,w,l,h,k,a=0,b=0){
 function person(x,y,a,t,m){
  let h=.85+abs(sin(t))*.043*m,skin=0xd59666,pants=0x263449,shirt=0xf8e5bf
  function add(r,v,z,w,l,H,k,b=0){box(x+cos(a)*r+sin(a)*v,y-sin(a)*r+cos(a)*v,z,w,l,H,k,a,b)}
- add(0,0,.069,.51,.32,.008,0x45474b)
+ if(!g)add(0,0,.069,.51,.32,.008,0x45474b)
  add(0,0,h-.1,.36,.23,.18,pants)
  add(0,0,h,.4,.26,.56,shirt)
  add(0,0,h+.51,.16,.17,.14,skin)
@@ -38,7 +38,7 @@ function person(x,y,a,t,m){
  add(i*.255,-.21*sin(b),h+.52-.21*cos(b),.10,.125,-.415,skin,-b+.19)
  }
 }
-import {prepare,software} from '../cpu.js'
+import {prepare,software} from './lit-cpu.js'
 const cpu=g?null:software(view)
 function buffer(a,buf=g?.createBuffer()){
  if(!g)return prepare(a)
@@ -120,16 +120,86 @@ async function unpack(parts){
  }
  return a
 }
+// Same triangle order as row*.bin. The first byte per triangle holds
+// irradiance for details, followed by five int32 values per atlas chart.
+async function loadBake(){
+ const parts=(prefix,count)=>Promise.all(Array.from({length:count},async(_,i)=>{
+  const r=await fetch(prefix+i+'.bin')
+  if(!r.ok)throw Error(prefix+i)
+  return r.arrayBuffer()
+ }))
+ const [data,tiles]=await Promise.all([parts('gain',2),parts('sun',6)])
+ const info=await new Response(new Blob(data).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+ const img=new Image(),src=URL.createObjectURL(new Blob(tiles,{type:'image/webp'}))
+ try{img.src=src;await img.decode()}finally{URL.revokeObjectURL(src)}
+ if(img.width!==3072||img.height!==3072)throw Error('Atlas')
+ return {info,img}
+}
+function applyBake(a,{info,img}){
+ const count=a.length/18
+ if(count!==720656||info.byteLength!==count+8527*20)throw Error('Geometry version')
+ const gain=new Uint8Array(info,0,count),rects=new Int32Array(info,count)
+ if(g){
+  const tex=g.createTexture()
+  g.bindTexture(g.TEXTURE_2D,tex)
+  g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE)
+  g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE)
+  g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR)
+  g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAX_LEVEL,1)
+  g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,img)
+  g.generateMipmap(g.TEXTURE_2D)
+  if(g.getError()!==g.NO_ERROR)throw Error('Texture memory')
+ }else{
+  const tile=document.createElement('canvas');tile.width=tile.height=3072
+  const ctx=tile.getContext('2d');ctx.drawImage(img,0,0)
+  cpu.atlas=new Uint32Array(ctx.getImageData(0,0,3072,3072).data.buffer)
+  tile.width=tile.height=1
+ }
+ for(let i=0;i<count;i++){
+  let k=gain[i]/16
+  for(let j=18*i+3;j<18*i+18;j+=6)for(let l=0;l<3;l++)a[j+l]=min(1,a[j+l]*k)
+ }
+ // Static surfaces reuse RGB for (u,v,negative tag). Actor uses ordinary RGB.
+ for(let i=0;i<rects.length;i+=5){
+  let start=rects[i]*18,x=rects[i+1],y=rects[i+2],w=rects[i+3],h=rects[i+4]
+  for(let j=0;j<6;j++){
+   let k=start+j*6
+   a[k+3]=(x+(j===1||j===2||j===4?w-2.5:2.5))/3072
+   a[k+4]=(y+(j===2||j>=4?h-2.5:2.5))/3072
+   a[k+5]=-1
+  }
+ }
+}
 function program(){
  let p=g.createProgram()
  for(let [type,src] of [[g.VERTEX_SHADER,`layout(location=0) in vec3 pos;layout(location=1) in vec3 col;
- uniform vec3 eye,F,R,U;out vec3 color;
+ uniform vec3 eye,F,R,U;out vec3 color;out vec3 world;out float depth;
  void main(){vec3 v=pos-eye;float d=dot(v,F);gl_Position=vec4(dot(v,R),dot(v,U),1.0006*d-.10,d);
- color=mix(col,vec3(.86,.9,.92),smoothstep(9.,140.,d));}`],[g.FRAGMENT_SHADER,`precision highp float;in vec3 color;out vec4 outColor;void main(){outColor=vec4(color,1.);}`]]){
+ color=col;world=pos;depth=d;}`],[g.FRAGMENT_SHADER,`precision highp float;
+ in vec3 color;in vec3 world;in float depth;
+ uniform sampler2D atlas;uniform float walker;
+ out vec4 outColor;
+ void main(){
+  vec3 rgb=color;
+  if(color.b<0.){
+   rgb=texture(atlas,color.rg).rgb;
+   vec3 v=fract(world*vec3(137.23,153.47,189.91));
+   v+=dot(v,v.yzx+19.19);
+   float grain=fract((v.x+v.y)*v.z)-.5;
+   rgb+=grain*.055*(1.-smoothstep(3.,12.,depth));
+   if(world.z<.03){
+    vec2 uv=(world.xy-vec2(walker,-2.18))/vec2(.34,.235);
+    rgb*=1.-.55*exp(-dot(uv,uv));
+    uv=(world.xy-vec2(walker+.28,-2.53))/vec2(.53,.56);
+    rgb*=1.-.23*exp(-dot(uv,uv));
+   }
+  }
+  outColor=vec4(mix(rgb,vec3(.87,.91,.95),smoothstep(4.,82.,depth)*.86),1.);
+ }`]]){
  let sh=g.createShader(type);g.shaderSource(sh,'#version 300 es\n'+src);g.compileShader(sh);if(!g.getShaderParameter(sh,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(sh));g.attachShader(p,sh)
  }
- g.linkProgram(p);g.useProgram(p);g.enable(g.DEPTH_TEST)
- return Object.fromEntries(['eye','F','R','U'].map(n=>[n,g.getUniformLocation(p,n)]))
+ g.linkProgram(p);if(!g.getProgramParameter(p,g.LINK_STATUS))throw Error(g.getProgramInfoLog(p));g.useProgram(p);g.enable(g.DEPTH_TEST)
+ return Object.fromEntries(['eye','F','R','U','walker'].map(n=>[n,g.getUniformLocation(p,n)]))
 }
 const leftRow={
 names:['84 Trần Cung','Phong thủy · Số 1','Hair Studio · Số 3','Cửa sắt bốn cánh','Giặt là Hạnh Phúc','Trụ gạch · Số 9','Cổng vòm','Cổng nan ngang · Số 15','Hai lối vào trước ngách','Nhà vàng bên kia ngách','Từ nhà 84 đi vào','Dưới những ban công','Từ ngách nhìn trở ra'],
@@ -201,7 +271,12 @@ async function enter(side){
  msg.textContent='Đang tải dãy nhà 3D…';loading=true
  try{
  if(g){loc=program();actor=g.createBuffer()}
+ const baking=loadBake().catch(e=>{console.warn(e);return null})
  let arr=await unpack(Array.from({length:12},(_,i)=>'row'+i+'.bin'))
+ // End the overlapping alley slab just below street level.
+ for(let i=635012*18+2;i<635014*18;i+=6)arr[i]-=.003
+ const bake=await baking
+ if(bake)try{applyBake(arr,bake)}catch(e){console.warn(e)}
  mesh=chunked(arr);col=collider(arr);loaded=true;resize();msg.hidden=true;requestAnimationFrame(frame)
  }catch(e){msg.textContent='Chưa tải được mô hình. Nhấn Đi bộ 3D để thử lại.';console.error(e)}
  finally{loading=false}
@@ -217,9 +292,9 @@ function frame(now){
  dirty=d!==old
  let i=current();stop.selectedIndex=i;$('name').textContent=names[i];seek.value=d;$('meter').textContent=Math.round(d)+' m'
  let aspect=view.width/view.height,yaw=(inspect?(right?PI+.095:.13):PI/2)+orbit,s=sin(yaw),c=cos(yaw),p=sin(pitch),q=cos(pitch),f=inspect?min(1.62,8.3*aspect/widths[i]):min(1.4,1.05+aspect*.24)
- let y=-2.18,dist=3.42,ex,ey,ez
+ let y=-2.18,dist=3.84,ex,ey,ez
  if(inspect){ex=d-s*4.38;ey=right?-4.84+max(.38,-c*4.38):-max(.38,c*4.38);ez=1.72}
- else [ex,ey,ez]=camClip(col,d,y,1.38,d-s*dist,y-c*dist,1.05+dist*(.15+pitch))
+ else [ex,ey,ez]=camClip(col,d,y,1.38,d-s*dist,y-c*dist,1.08+dist*(.18+pitch))
  let objs=[mesh]
  if(!inspect){
  data=[];person(d,y,face*PI/2,phase,d!==old?1:0);objs.push(buffer(new Float32Array(data),actor))
@@ -227,7 +302,7 @@ function frame(now){
  if(cpu)cpu(objs,ex,ey,ez,s,c,p,q,f)
  else{
  g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT)
- g.uniform3f(loc.eye,ex,ey,ez);g.uniform3f(loc.F,s*q,c*q,-p);g.uniform3f(loc.R,c*f/aspect,-s*f/aspect,0);g.uniform3f(loc.U,s*p*f,c*p*f,q*f)
+ g.uniform1f(loc.walker,inspect?-99:d);g.uniform3f(loc.eye,ex,ey,ez);g.uniform3f(loc.F,s*q,c*q,-p);g.uniform3f(loc.R,c*f/aspect,-s*f/aspect,0);g.uniform3f(loc.U,s*p*f,c*p*f,q*f)
  for(let o of objs)draw(o,ex,ey,s,c,f,aspect,90)
  }
 }
@@ -257,4 +332,4 @@ view.onpointerdown=e=>{if(drag!==null)return;drag=e.pointerId;view.setPointerCap
 view.onpointermove=e=>{if(e.pointerId!==drag)return;orbit-=(e.clientX-px)*.007;if(inspect)orbit=clamp(orbit,-1.15,1);pitch=clamp(pitch+(e.clientY-py)*.004,inspect?-.95:-.24,.54);px=e.clientX;py=e.clientY;dirty=true}
 view.onpointerup=view.onpointercancel=view.onlostpointercapture=()=>drag=null
 window.onresize=resize;selectRow(location.hash.startsWith('#right'),true)
-if(location.hash .endsWith('walk'))enter(false)
+if(location.hash.endsWith('walk'))enter(false)

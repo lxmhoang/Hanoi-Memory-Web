@@ -18,9 +18,17 @@ header{max-width:calc(100vw - 255px)}header section{flex-wrap:wrap}
 @media(max-width:820px){header{max-width:calc(100vw - 165px)}}
 @media(max-width:550px){header{max-width:calc(100vw - 20px)}aside{top:calc(max(16px,env(safe-area-inset-top)) + 159px)}#map{display:none}}
 @media(max-width:365px){aside{top:calc(max(16px,env(safe-area-inset-top)) + 206px)}}
+@media(max-width:550px){
+header section{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+header section button{padding:0 3px;font-size:clamp(10px,2.86vw,12px)}
+header section button:last-child{grid-column:span 2}
+header{right:10px}
+aside{top:calc(max(16px,env(safe-area-inset-top)) + 168px)}
+}
+#walk51{color:var(--a);box-shadow:inset 0 0 0 1px var(--a)}
 </style>
 <canvas id="view"></canvas>
-<header><small>HÀ NỘI　 /　 DẠO PHỐ 3D</small><h1 id="place">Ngõ 82 Trần Cung</h1><section><button id="lane" class="active">Ngõ 82</button><button style="background:#ffcf70;color:#11212b" onclick="location.href='day10/#right'">Hai bên đầu ngõ</button><button id="city">Tuyến nháp</button><button id="house">Ảnh nhà 84</button><button onclick="location.href='nha84.html'">Nhà 84 (3D)</button><button onclick="location.href='trancung30m.html'">Trần Cung 30m (3D)</button></section></header>
+<header><small>HÀ NỘI　 /　 DẠO PHỐ 3D</small><h1 id="place">Ngõ 82 Trần Cung</h1><section><button id="lane" class="active">Ngõ 82 · 338 m</button><button id="walk51" onclick="location.href='day10/?v=light1#walk'">Đi bộ 3D</button><button onclick="location.href='day10/?v=light1#right'">Ảnh hai bên</button><button id="city">Tuyến nháp</button><button id="house">Ảnh nhà 84</button><button onclick="location.href='nha84.html'">Nhà 84 (3D)</button><button onclick="location.href='trancung30m.html'">Trần Cung 30m (3D)</button></section></header>
 <aside><canvas width="360" height="360" id="map"></canvas><select id="stop" aria-label="Đến chặng"></select></aside>
 <div id="pad"><button aria-label="Đi tới">↑</button><button aria-label="Đi ngược">↓</button></div>
 <footer><section><button id="play">▶ Tự đi</button><button id="rate">1×</button><button id="home" aria-label="Đặt lại góc nhìn">↻</button><input id="seek" type="range" aria-label="Vị trí" min="0" step=".1" value="0"><output id="meter"></output></section><p>Giữ ↑ ↓ để đi lại　·　Kéo để xoay camera　·　Chọn chặng trên bản đồ</p></footer>

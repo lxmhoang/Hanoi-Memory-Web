@@ -12,7 +12,7 @@ header,section,nav,footer,#caption{display:flex;align-items:center;gap:6px}
 header{top:max(env(safe-area-inset-top),12px);left:max(env(safe-area-inset-left),12px);right:max(env(safe-area-inset-right),12px);justify-content:space-between}
 #place{font:bold 21px Georgia;margin:0 6px}small{display:block;color:var(--gold);letter-spacing:2px;font:700 10px system-ui;margin-bottom:4px}
 #view,#album{position:fixed;inset:0;width:100%;height:100%}
-#view{touch-action:none;cursor:grab;background:linear-gradient(#83bddb,#eff6f1 49%)}
+#view{touch-action:none;cursor:grab;background:linear-gradient(#b4d2ea,#fcf6e9 49%)}
 #album{background:radial-gradient(ellipse at center,#314446,#0d191f);display:grid;grid-template-rows:1fr auto;gap:12px;padding:max(94px,calc(env(safe-area-inset-top) + 80px)) 8px max(88px,calc(env(safe-area-inset-bottom) + 78px))}
 #stage{min-height:0;position:relative;text-align:center;overflow:hidden}
 #photo{width:100%;height:100%;object-fit:contain;cursor:zoom-in}
@@ -40,9 +40,9 @@ footer{white-space:nowrap}input{width:min(24vw,330px);accent-color:var(--gold)}o
 </style>
 <canvas id="view" hidden></canvas>
 <div id="album"><div id="stage"><img id="photo" alt="Phối cảnh nhà 84" src="Can01.webp"></div><div id="strip"></div></div>
-<header><a href="../">‹ Toàn ngõ</a><div id="place"><small>NGÕ 82　/　TRẦN CUNG</small><span id="name">84 Trần Cung</span></div><nav><button id="left">Trái</button><button id="right">Phải</button><button id="gallery" aria-pressed="true">Ảnh Blender</button><button id="walk" aria-pressed="false">Đi bộ 3D</button></nav></header>
+<header><a href="../">‹ 338 m</a><div id="place"><small>NGÕ 82　/　51 M ĐẦU NGÕ</small><span id="name">84 Trần Cung</span></div><nav><button id="left">Trái</button><button id="right">Phải</button><button id="gallery" aria-pressed="true">Ảnh Blender</button><button id="walk" aria-pressed="false">Đi bộ 3D</button></nav></header>
 <div id="caption"><button id="prev" aria-label="Ảnh trước">‹</button><span id="count"></span><button id="next" aria-label="Ảnh sau">›</button><button id="visit">Đến đây 3D</button><a id="large" target="_blank" rel="noopener">Mở ảnh</a></div>
 <div id="msg" hidden></div>
 <div id="pad" hidden><button aria-label="Đi tới">↑</button><button aria-label="Đi ngược">↓</button></div>
 <footer hidden id="controls"><select id="stop" aria-label="Chọn mặt tiền"></select><section><button id="play">▶ Tự đi</button><button id="home" aria-label="Đổi góc nhìn">Nhìn nhà</button></section><input id="seek" type="range" aria-label="Vị trí trong ngõ" min="0" max="49" step=".05" value="0"><output id="meter"></output></footer>
-<script type="module" src="tour.js?v=hai-ben-1"></script></html>
+<script type="module" src="tour.js?v=light1"></script></html>
