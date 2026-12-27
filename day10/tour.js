@@ -39,7 +39,15 @@ async function showArt(mode){
    const surfaces=await (await import('./alley-ai.js?v=1')).skins()
    layers.alley=surfaces.map(streetMesh)
   }else if(key==='art'){
-   layers.art=(await (await import('./tran-ai.js?v=roof47')).surfaces()).map(streetMesh)
+   const {surfaces,shadePilot}=await import('./tran-ai.js?v=depth47')
+   const parts=await surfaces(true)
+   const hybrid=parts.at(-1).img===null
+   const meshes=parts.map(o=>o.img?streetMesh(o):chunked(o.a))
+   if(hybrid){
+    pilot.light=makeLight(shadePilot(pilot.base,parts))
+    pilot.col=collider(parts.at(-1).a)
+   }
+   layers.art=meshes
   }else{
    const [a,light]=await Promise.all([unpack(['shopGeo0.bin'],250),loadBake('shop')])
    applyBake(a,light,true)
@@ -393,13 +401,42 @@ function stepFree(ds){
   if(dist<best){best=dist;next=u}
  }
  if(best>(d<loop&&d>0?3.5:9))return
- for(const col of colliders){
+ for(const col of obstacles()){
   const [u,v]=camClip(col,x,y,1,x+dx+sin(a)*.23,y+dy+cos(a)*.23,1)
   if(hypot(u-x,v-y)<ds+.22)return
  }
  free.x+=dx;free.y+=dy;d=next
 }
 
+const pilot={}
+function usePilot(){return tour==='shops'&&modes.shops==='art'&&layers.art&&pilot.col}
+function obstacles(){return [...colliders,usePilot()?pilot.col:pilot.oldCol].filter(Boolean)}
+function makeLight(ctx){
+ if(cpu)return ctx.getImageData(0,0,768,2048).data
+ const tex=g.createTexture()
+ g.activeTexture(g.TEXTURE1);g.bindTexture(g.TEXTURE_2D,tex)
+ g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,ctx.canvas)
+ g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR)
+ g.uniform1i(g.getUniformLocation(g.getParameter(g.CURRENT_PROGRAM),'shadeMap'),1)
+ g.activeTexture(g.TEXTURE0)
+ return tex
+}
+// Separate the old storefronts and block scooters, retaining the pole line,
+// street trees, cross street and the original mesh for the other walks.
+function splitPilot(a){
+ const old=[]
+ let n=0
+ for(let i=0;i<a.length;i+=18){
+  const s=-5.25-(a[i+1]+a[i+7]+a[i+13])/3
+  const x=(a[i]+a[i+6]+a[i+12])/3-center(s)
+  const z=(a[i+2]+a[i+8]+a[i+14])/3
+  if((x>0?s>=39&&s<56.15:s>=44.4&&s<62)&&
+      ((Math.abs(x)>7.46&&z>.19)||(Math.abs(x)>4.96&&z>.08&&!(Math.abs(x)<5.36&&Math.abs(s-(x>0?44.93:60.93))<.55)&&z<3.25))){
+   old.push(...a.subarray(i,i+18))
+  }else{if(i!==n)a.copyWithin(n,i,i+18);n+=18}
+ }
+ return [a.subarray(0,n),new Float32Array(old)]
+}
 function streetMesh({a,img}){
  const obj=chunked(a)
  if(g){
@@ -438,7 +475,7 @@ function setDirection(dir){
  $('reverse').title=dir===1?'Đi ngược tuyến':'Đi xuôi tuyến'
 }
 function clipAll(x,y,ex,ey,ez){
- for(const c of colliders)[ex,ey,ez]=camClip(c,x,y,1.38,ex,ey,ez)
+ for(const c of obstacles())[ex,ey,ez]=camClip(c,x,y,1.38,ex,ey,ez)
  return [ex,ey,ez]
 }
 async function enter(side,from=null){
@@ -526,14 +563,10 @@ async function enter(side,from=null){
  const draft=new Float32Array(data);data=[]
  const trees=grove(fitStreet(boulevard(tc),false))
  streetMeshes.push(streetMesh(trees.leaves))
- if(g){
-  const shade=g.createTexture()
-  g.activeTexture(g.TEXTURE1);g.bindTexture(g.TEXTURE_2D,shade)
-  g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,trees.light.canvas)
-  g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR)
-  g.uniform1i(g.getUniformLocation(g.getParameter(g.CURRENT_PROGRAM),'shadeMap'),1)
-  g.activeTexture(g.TEXTURE0)
- }else cpu.shade=trees.light.getImageData(0,0,768,2048).data
+ const [keep,oldStreet]=splitPilot(trees.street)
+ trees.street=keep
+ pilot.old=chunked(oldStreet);pilot.oldCol=collider(oldStreet)
+ pilot.base=trees.light;pilot.original=makeLight(trees.light)
  for(const part of [rest,trees.street,draft]){streetMeshes.push(chunked(part));colliders.push(collider(part))}
  for(const o of legacy){
   const base=streetMeshes[road.indexOf(o.source)]
@@ -578,6 +611,10 @@ function frame(now){
  else if(inspect){ex=d-s*4.38;ey=right?-4.84+max(.38,-c*4.38):-max(.38,c*4.38);ez=1.72}
  else [ex,ey,ez]=clipAll(x,y,x-s*dist,y-c*dist,1.08+dist*(.18+pitch))
  let objs=[mesh,...streetMeshes]
+ const hybrid=usePilot(),light=hybrid?pilot.light:pilot.original
+ if(!hybrid)objs.push(pilot.old)
+ if(cpu)cpu.shade=light
+ else{g.activeTexture(g.TEXTURE1);g.bindTexture(g.TEXTURE_2D,light);g.activeTexture(g.TEXTURE0)}
  if(tour==='alley'&&modes.alley==='art'&&layers.alley)objs.push(...layers.alley)
  if(tour==='shops'&&modes.shops==='model'&&layers.model)objs.push(layers.model)
  else{
@@ -682,7 +719,8 @@ function openLink(){
   history.replaceState(null,'',location.pathname+(query.size?'?'+query:'')+routes.shops[3])
   return choose('shops')
  }
- if(hash==='#sun47'){choose('shops',shopStart+47);orbit=0;pitch=.048}
+ if(hash==='#depth47'){choose('shops',shopStart+44);orbit=0;pitch=-.036}
+ else if(hash==='#sun47'){choose('shops',shopStart+47);orbit=0;pitch=.048}
  else if(hash==='#roof47'||hash==='#roof47-west'){
   const west=hash==='#roof47-west'
   choose('shops',shopStart+(west?53:47));right=west;camera(true);pitch=-.36;orbit=west?-.1:-.28
