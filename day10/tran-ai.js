@@ -5,10 +5,10 @@ import {center,front} from './tran-section.js?v=484a'
 // .04763, .04743, .04722, .04696, .04657. West .04815, .04780, .04763,
 // .04722. For the south-west end use Dec 2022 panoramas as a rough reference.
 // Upstairs, hidden bays and paving patterns are representative.
-const parts=[2,2,2,2,2,3]
+const parts=[2,2,2,2,2,3,2,2,3]
 async function sheet(i){
  const chunks=await Promise.all(Array.from({length:parts[i]},async(_,j)=>{
-  const r=await fetch('tranAI'+i+'-'+String(j).padStart(2,'0'))
+  const r=await fetch((i<6?'tranAI':'roof')+i+'-'+String(j).padStart(2,'0'))
   if(!r.ok)throw Error('Trần Cung '+i+' / '+j)
   return r.arrayBuffer()
  }))
@@ -41,7 +41,11 @@ const west=[
  [194,61,0,9.4],[199,62,1,9.6],[205,63,4,9.6]
 ]
 export async function surfaces(){
- const images=await Promise.all(parts.map((_,i)=>sheet(i)))
+ const [images,pilot]=await Promise.all([
+  Promise.all([0,1,2,3,4,5].map(sheet)),
+  Promise.all([6,7,8].map(sheet)).catch(e=>{console.warn('Trần Cung 47 m',e);return null})
+ ])
+ if(pilot)images.push(...pilot)
  const buffers=images.map(()=>[])
  function quad(i,tile,p,reverse=false,kind=-1){
   const n=i?4:2,x=tile%n,y=Math.floor(tile/n)
@@ -51,11 +55,43 @@ export async function surfaces(){
    buffers[i].push(center(s)+X,-5.25-s,Z,(x+pad+(reverse?1-u:u)*(1-2*pad))/n,(y+pad+v*(1-2*pad))/n,kind)
   }
  }
+ // Jan 2026, 54 Trần Cung. Each column spans one entire house.
+ // Boundaries and obscured details are approximate. Keep the alley open.
+ function house(i,a,b,left,right,sign,h,depth){
+  const westSide=i===7,dir=westSide?-1:1
+  const u0=westSide?right:left,u1=westSide?left:right
+  // Map the sign and its reveal continuously into the upper storeys.
+  const profile=[[.998,.15,0],[sign+.003,2.78,0],[sign,2.8,depth],
+    [sign-.103,4.18,depth],[sign-.106,4.2,.035],[.002,h,.035]]
+  const vertex=(s,u,[v,z,d])=>[center(s)+dir*(7.94-d),-5.25-s,z,u,v,-1]
+  function face(A,B,C,D){buffers[i].push(...A,...B,...C,...A,...C,...D)}
+  for(let j=1;j<profile.length;j++){
+   const lo=profile[j-1],hi=profile[j]
+   for(const [l,r] of (a<60&&b>60?[[a,60],[60,b]]:[[a,b]])){
+    const u=s=>u0+(u1-u0)*(s-a)/(b-a)
+    face(vertex(l,u(l),lo),vertex(r,u(r),lo),vertex(r,u(r),hi),vertex(l,u(l),hi))
+   }
+   for(const [s,u] of [[a,u0],[b,u1]]){
+    face(vertex(s,u,lo),vertex(s,u,hi),vertex(s,u,[hi[0],hi[1],-.12]),vertex(s,u,[lo[0],lo[1],-.12]))
+   }
+  }
+ }
+ if(pilot){
+  house(8,39,42,.003,.329,.704,12.74,.19)
+  house(8,42,45,.336,.666,.713,12.74,.42)
+  house(8,53.85,56.15,.676,.997,.706,12.74,.24)
+  house(7,44.4,50,.706,.998,.753,12.74,.23)
+  house(7,50,58,.327,.697,.758,13.06,.25)
+  house(7,58,62,.004,.317,.754,13.06,.19)
+  house(6,45,47.8,.003,.326,.724,12.74,.14)
+  house(6,47.8,50.75,.336,.664,.707,12.74,.24)
+  house(6,50.75,53.85,.673,.997,.719,12.74,.28)
+ }
  for(const row of [east,west]){
   const right=row===west
   let a=0
   for(const [b,t,upper,h] of row){
-   if(t<0){a=b;continue}
+   if(t<0||pilot&&(right?a>=44.4&&b<=62:a>=39&&b<=56.15)){a=b;continue}
    const x=front(a,right)-center(a)+(right?.015:a>=179?4.5:a>=170?1.325:-.015)
    const z=t===2?4.43:t===5?5.55:t===6?4.92:t===31?5:t===32?2.5:3.94
    function panel(i,id,l,r,lo,hi,X){

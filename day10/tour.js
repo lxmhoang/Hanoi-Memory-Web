@@ -39,7 +39,7 @@ async function showArt(mode){
    const surfaces=await (await import('./alley-ai.js?v=1')).skins()
    layers.alley=surfaces.map(streetMesh)
   }else if(key==='art'){
-   layers.art=(await (await import('./tran-ai.js?v=484a')).surfaces()).map(streetMesh)
+   layers.art=(await (await import('./tran-ai.js?v=roof47')).surfaces()).map(streetMesh)
   }else{
    const [a,light]=await Promise.all([unpack(['shopGeo0.bin'],250),loadBake('shop')])
    applyBake(a,light,true)
@@ -683,6 +683,10 @@ function openLink(){
   return choose('shops')
  }
  if(hash==='#sun47'){choose('shops',shopStart+47);orbit=0;pitch=.048}
+ else if(hash==='#roof47'||hash==='#roof47-west'){
+  const west=hash==='#roof47-west'
+  choose('shops',shopStart+(west?53:47));right=west;camera(true);pitch=-.36;orbit=west?-.1:-.28
+ }
  else if(hash==='#lane-walk')choose('alley',84)
  else if(hash==='#bend-walk')choose('alley',53.3)
  else if(hash==='#lake-walk')choose('lake',lakeStops.find(([n])=>n.startsWith('Hồ'))[1])
