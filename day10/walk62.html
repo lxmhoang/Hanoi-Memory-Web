@@ -18,11 +18,15 @@ small{display:block;font-size:11px;color:#f8cd82;letter-spacing:.055em;margin-bo
 #progress{height:4px;background:#ffffff40;border-radius:8px;margin-top:8px}#bar{height:100%;background:#ffcc7b;border-radius:8px;width:0}
 #notice{position:fixed;top:23%;left:50%;transform:translateX(-50%);text-align:center;width:max-content;max-width:85%;font-size:13px;pointer-events:none}
 @media(max-width:560px),(max-height:480px){body{font-size:12px}.panel,a,button{padding:9px 11px}#pad{grid-template-columns:repeat(3,41px)}#pad button{height:41px}small{font-size:10px}}
+#scene{pointer-events:auto;cursor:grab}#scene:active{cursor:grabbing}
+header,footer{pointer-events:none}button,a{pointer-events:auto}
+#compass{display:inline-block;color:#ffce79;font-weight:900;margin-right:4px}
 </style></head><body>
-<canvas id="scene"></canvas>
-<header><div class="panel"><small>TRẦN CUNG · ẢNH MÔ PHỎNG</small><span id="meter">Đang mở đoạn thử…</span><div id="progress"><div id="bar"></div></div></div>
+<canvas id="scene"></canvas><canvas id="overlay"></canvas>
+<header><div class="panel"><small>TRẦN CUNG · 360° MÔ PHỎNG</small><span id="meter">Đang mở đoạn thử…</span><div id="progress"><div id="bar"></div></div></div>
 <a href="./?v=depth47#depth47">← Đoạn 3D cũ</a></header>
 <div class="panel" id="notice">Đang tải ảnh nền…</div>
 <footer><div id="pad"><button aria-label="Đi tới" data-key="up">↑</button><button aria-label="Sang trái" data-key="left">←</button><button aria-label="Lùi" data-key="down">↓</button><button aria-label="Sang phải" data-key="right">→</button></div>
-<div id="dock"><button id="reset">Về đầu</button><button id="play" disabled>▶ Tự đi</button></div></footer>
-<script type="module" src="./walk62.js"></script></body></html>
+<div id="dock"><button id="face" aria-label="Nhìn dọc phố"><span id="compass">↑</span> Nhìn thẳng</button><button id="reset">Về đầu</button><button id="play" disabled>▶ Tự đi</button></div></footer>
+<script type="module" src="./orbit62.js?v=1"></script></body></html>
+
