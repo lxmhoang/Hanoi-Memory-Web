@@ -1,0 +1,28 @@
+<!doctype html><html lang="vi"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Trần Cung · Đi bộ trên ảnh</title>
+<style>
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:none}
+body{margin:0;overflow:hidden;background:#242f34;color:white;font:600 14px system-ui}
+canvas,#scene{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+header,footer{position:fixed;left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right));display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{top:max(14px,env(safe-area-inset-top))}footer{bottom:max(16px,env(safe-area-inset-bottom));align-items:end}
+.panel,button,a{background:#10212eed;color:white;padding:12px 16px;border-radius:16px;font:inherit;text-decoration:none;border:1px solid #ffffff2b;box-shadow:0 3px 12px #0002}
+button,a{cursor:pointer}button:active,button.down{background:#b77236}button:disabled{opacity:.65}
+small{display:block;font-size:11px;color:#f8cd82;letter-spacing:.055em;margin-bottom:3px}
+#play{background:#ffd28a;color:#172533;min-width:98px}
+#pad{display:grid;grid-template-columns:repeat(3,48px);gap:4px}
+#pad button{font-size:21px;height:48px;padding:0}
+#pad button:first-child{grid-column:2}#pad button:nth-child(2){grid-column:1}
+#dock{display:flex;flex-direction:column;gap:7px;align-items:stretch}
+#progress{height:4px;background:#ffffff40;border-radius:8px;margin-top:8px}#bar{height:100%;background:#ffcc7b;border-radius:8px;width:0}
+#notice{position:fixed;top:23%;left:50%;transform:translateX(-50%);text-align:center;width:max-content;max-width:85%;font-size:13px;pointer-events:none}
+@media(max-width:560px),(max-height:480px){body{font-size:12px}.panel,a,button{padding:9px 11px}#pad{grid-template-columns:repeat(3,41px)}#pad button{height:41px}small{font-size:10px}}
+</style></head><body>
+<canvas id="scene"></canvas>
+<header><div class="panel"><small>TRẦN CUNG · ẢNH MÔ PHỎNG</small><span id="meter">Đang mở đoạn thử…</span><div id="progress"><div id="bar"></div></div></div>
+<a href="./?v=depth47#depth47">← Đoạn 3D cũ</a></header>
+<div class="panel" id="notice">Đang tải ảnh nền…</div>
+<footer><div id="pad"><button aria-label="Đi tới" data-key="up">↑</button><button aria-label="Sang trái" data-key="left">←</button><button aria-label="Lùi" data-key="down">↓</button><button aria-label="Sang phải" data-key="right">→</button></div>
+<div id="dock"><button id="reset">Về đầu</button><button id="play" disabled>▶ Tự đi</button></div></footer>
+<script type="module" src="./walk62.js"></script></body></html>
