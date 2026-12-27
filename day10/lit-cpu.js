@@ -34,13 +34,17 @@ export function software(canvas){
  for(let x=l,j=y*w+l;x<=r;x++,j++,u+=ux,v+=vx){
  if(u<-.00001||v<-.00001||u+v>1.00001)continue
  let z=az+(bz-az)*u+(cz-az)*v
- if(z>depth[j]){depth[j]=z
- if(k!==-1)pixels[j]=k
+ if(z>depth[j]){
+ if(k!==null)pixels[j]=k
  else{
   const A=(1-u-v)*az/z,B=u*bz/z,C=v*cz/z
   const tx=(A*uv[0]+B*uv[J-2]+C*uv[J])*size,ty=(A*uv[1]+B*uv[J-1]+C*uv[J+1])*size
-  pixels[j]=atlas[((ty|0)+size)%size*size+((tx|0)+size)%size]
- }}
+  const texel=atlas[((ty|0)+size)%size*size+((tx|0)+size)%size]
+  if((texel>>>24)<77)continue
+  pixels[j]=texel
+ }
+ depth[j]=z
+ }
  }
  }
  }
@@ -68,9 +72,29 @@ export function software(canvas){
  }
  if(B>.08){if(lit){uv[n/3*2]=a[i+j*2+3];uv[n/3*2+1]=a[i+j*2+4]}out[n++]=w*.5+points[j]/B;out[n++]=h*.5+points[j+1]/B;out[n++]=1/B}
  }
- let k=lit?-1:0xff000000|(Math.min(255,a[i+5]*255)<<16)|(Math.min(255,a[i+4]*255)<<8)|Math.min(255,a[i+3]*255)
+ let k=lit?null:0xff000000|(Math.min(255,a[i+5]*255)<<16)|(Math.min(255,a[i+4]*255)<<8)|Math.min(255,a[i+3]*255)
  for(let j=6;j<n;j+=3)tri(out[0],out[1],out[2],out[j-3],out[j-2],out[j-1],out[j],out[j+1],out[j+2],k,j/3*2)
  }
+ }
+ if(render.shade&&Y<0&&Y> -170&&X> -44&&X<28){
+  const rgba=pic.data
+  for(let y=0;y<h;y++){
+   const v=(y-h*.5)/F,b=q-p*v
+   for(let x=0,j=y*w;x<w;x++,j++){
+    if(!depth[j])continue
+    const d=1/depth[j],r=(x-w*.5)/F
+    const wy=Y+(c*b-s*r)*d,wx=X+(s*b+c*r)*d
+    if(wy>=-32||wy<=-92||wx<=-18||wx>=3)continue
+    const z=Z-(p+q*v)*d
+    if(z>3)continue
+    const t=Math.min(1,(-32-wy)/12,(92+wy)/12)
+    const L=render.shade[4*((((wy+94)*32)|0)*768+(((wx+20)*32)|0))]/255
+    const m=Math.min(1,Math.max(0,(z-.22)/1.78)),shade=1-t+t*m*.86,k=t*(1-m)
+    rgba[j*4]*=shade+k*(.56+.63*L)
+    rgba[j*4+1]*=shade+k*(.61+.56*L)
+    rgba[j*4+2]*=shade+k*(.69+.44*L)
+   }
+  }
  }
  ctx.putImageData(pic,0,0)
  }

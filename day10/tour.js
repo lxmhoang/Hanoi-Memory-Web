@@ -1,3 +1,4 @@
+import {grove} from './canopy.js?v=sun47'
 import {fitStreet,section as buildTranCungSection,center} from './tran-section.js?v=484a'
 import {street,openMouth} from './junction.js?v=full1'
 import {route,start as approachStart,end as finish,stops as allStops,city,boulevard,remainder,loop,setPath} from './itinerary.js?v=lane1'
@@ -9,7 +10,7 @@ const $=id=>document.getElementById(id),{sin,cos,PI,abs,min,max,atan2,floor,hypo
 // One viewer, independent facade choices for the two detailed walks.
 const shopStart=loop-approachStart-30,shopEnd=allStops.find(([n])=>n==='Nguyễn Phong Sắc')[1]
 const shopStops=[['Cửa ngõ 82',0],['Dãy tạp hóa',4],['Phòng khám mắt',20],['Tiệm bánh',28],
- ['Dãy nhà bên phải',53,1],['Góc cà phê',65],['Qua ngã ba',77],['Dãy hàng ăn',84],
+ ['Nắng dưới tán cây',47,0],['Dãy nhà bên phải',53,1],['Góc cà phê',65],['Qua ngã ba',77],['Dãy hàng ăn',84],
  ['Số 36',92],['Hàng quán bên phải',114,1],['Photo và phở bò',116],['Hàng rào',145],
  ['Dãy phố đối diện',158,1],['Hàng cây',168],['Trạm xăng',192],
  ['Hoàng Quốc Việt · Nguyễn Phong Sắc',shopEnd-shopStart,0]].map(([name,m,side=-1])=>[name,shopStart+m,side])
@@ -94,7 +95,7 @@ function person(x,y,a,t,m){
  add(i*.255,-.21*sin(b),h+.52-.21*cos(b),.10,.125,-.415,skin,-b+.19)
  }
 }
-import {prepare,software} from './lit-cpu.js?v=join1'
+import {prepare,software} from './lit-cpu.js?v=sun47'
 const cpu=g?null:software(view)
 function buffer(a,buf=g?.createBuffer()){
  if(!g)return prepare(a)
@@ -244,12 +245,17 @@ function program(){
  void main(){vec3 v=pos-eye;float d=dot(v,F);gl_Position=vec4(dot(v,R),dot(v,U),1.0006*d-.10,d);
  color=col;world=pos;depth=d;}`],[g.FRAGMENT_SHADER,`precision highp float;
  in vec3 color;in vec3 world;in float depth;
- uniform vec3 eye;uniform sampler2D atlas;uniform vec2 walker;
+ uniform vec3 eye;uniform sampler2D atlas,shadeMap;uniform vec2 walker;
  out vec4 outColor;
  void main(){
   vec3 rgb=color;
   if(color.b<0.){
-   rgb=texture(atlas,color.rg).rgb;
+   vec4 sampleColor=texture(atlas,color.rg);
+   if(color.b< -3.5){
+    if(sampleColor.a<.3)discard;
+    outColor=vec4(sampleColor.rgb,1.);return;
+   }
+   rgb=sampleColor.rgb;
    vec3 v=fract(world*vec3(137.23,153.47,189.91));
    v+=dot(v,v.yzx+19.19);
    float grain=fract((v.x+v.y)*v.z)-.5;
@@ -279,6 +285,14 @@ function program(){
     uv=(world.xy-(walker+vec2(.46,-.14)))/vec2(.63,.32);
     rgb*=1.-.23*exp(-dot(uv,uv));
    }
+  }
+  if(world.y< -32.&&world.y> -92.&&world.x> -18.&&world.x<3.){
+   float t=smoothstep(32.,44.,-world.y)*(1.-smoothstep(80.,92.,-world.y));
+   float light=texture(shadeMap,(world.xy+vec2(20.,94.))/vec2(24.,64.)).r;
+   float ambient=mix(.82,1.,smoothstep(0.,6.,world.z));
+   vec3 tint=mix(vec3(.56,.61,.69),vec3(1.19,1.17,1.13),light);
+   if(world.z>.22)tint=mix(tint,vec3(ambient),smoothstep(.22,2.,world.z));
+   rgb*=mix(vec3(1.),tint,t);
   }
   outColor=vec4(rgb,1.);
  }`]]){
@@ -510,7 +524,17 @@ async function enter(side,from=null){
   }
  }
  const draft=new Float32Array(data);data=[]
- for(const part of [rest,fitStreet(boulevard(tc),false),draft]){streetMeshes.push(chunked(part));colliders.push(collider(part))}
+ const trees=grove(fitStreet(boulevard(tc),false))
+ streetMeshes.push(streetMesh(trees.leaves))
+ if(g){
+  const shade=g.createTexture()
+  g.activeTexture(g.TEXTURE1);g.bindTexture(g.TEXTURE_2D,shade)
+  g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,trees.light.canvas)
+  g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR)
+  g.uniform1i(g.getUniformLocation(g.getParameter(g.CURRENT_PROGRAM),'shadeMap'),1)
+  g.activeTexture(g.TEXTURE0)
+ }else cpu.shade=trees.light.getImageData(0,0,768,2048).data
+ for(const part of [rest,trees.street,draft]){streetMeshes.push(chunked(part));colliders.push(collider(part))}
  for(const o of legacy){
   const base=streetMeshes[road.indexOf(o.source)]
   o.tex=base.tex;o.size=base.size;o.texture=base.texture;delete o.source
@@ -545,6 +569,8 @@ function frame(now){
  const follow=free?heading:atan2(x-behind[0],y-behind[1])
  let aspect=view.width/view.height,yaw=(inspect?heading+(right?PI/2+.095:-PI/2+.13):follow+turn)+orbit,s=sin(yaw),c=cos(yaw),p=sin(pitch),q=cos(pitch),f=inspect?min(1.62,8.3*aspect/(onRoad?8:widths[i])):min(1.4,1.05+aspect*.24)
  // Follow camera elevation so the horizon remains below the blue sky.
+ const sunny=tour==="shops"?clamp(min(d-shopStart-31,83-(d-shopStart))/10,0,1):0
+ view.style.setProperty("--sun",sunny)
  const horizon=Math.round(50-50*f*p/q)
  if(horizon!==lastHorizon){view.style.setProperty('--horizon',horizon+'%');lastHorizon=horizon}
  let dist=3.84,ex,ey,ez
@@ -601,7 +627,7 @@ stop.onchange=()=>{leaveFree()
  const road=stop.value.startsWith('s')
  d=road?stops[+stop.value.slice(1)][1]:centers[+stop.value]
  move(0);turn=0;setDirection(1);camera(!road)
- if(tour==='shops'){orbit=stops[+stop.value.slice(1)][2]*1.28;pitch=.018}
+ if(tour==='shops'){orbit=stops[+stop.value.slice(1)][2]*1.28;pitch=orbit===0?.048:.018}
  stop.blur()}
 seek.min=0;seek.oninput=()=>{leaveFree();if(tour!=='shops')camera(false);move(0);d=clamp(start+Number(seek.value),start,end)}
 for(let [i,b] of [...$('pad').children].entries()){
@@ -656,7 +682,8 @@ function openLink(){
   history.replaceState(null,'',location.pathname+(query.size?'?'+query:'')+routes.shops[3])
   return choose('shops')
  }
- if(hash==='#lane-walk')choose('alley',84)
+ if(hash==='#sun47'){choose('shops',shopStart+47);orbit=0;pitch=.048}
+ else if(hash==='#lane-walk')choose('alley',84)
  else if(hash==='#bend-walk')choose('alley',53.3)
  else if(hash==='#lake-walk')choose('lake',lakeStops.find(([n])=>n.startsWith('Hồ'))[1])
  else if(hash==='#walk')choose('lake',finish+approachStart)
