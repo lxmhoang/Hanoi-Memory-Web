@@ -1,4 +1,4 @@
-import {fitStreet,section,center} from './tran-section.js?v=484a'
+import {fitStreet,section as buildTranCungSection,center} from './tran-section.js?v=484a'
 import {street,openMouth} from './junction.js?v=full1'
 import {route,start as approachStart,end as finish,stops as allStops,city,boulevard,remainder,loop,setPath} from './itinerary.js?v=lane1'
 const alleyStops=allStops.filter(([,m])=>m>=0&&m<loop).concat([['Cửa ngõ 82 · kết thúc',loop]])
@@ -478,7 +478,7 @@ async function enter(side,from=null){
    if(oldFaces.length)legacy.push({...chunked(new Float32Array(oldFaces)),source:part})
   }
  }
- const cross=section()
+ const cross=buildTranCungSection()
  streetMeshes=[...road.map(streetMesh),chunked(join),chunked(cross.base),chunked(cross.paint),streetMesh(cross.pavers)]
  colliders=[col,...roadColliders,collider(join)]
  const inner=Promise.all([unpack(Array.from({length:6},(_,i)=>'laneGeo'+i+'.bin'),250),loadBake('lane')]).catch(e=>{console.warn(e);return null})
