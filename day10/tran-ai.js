@@ -1,3 +1,4 @@
+import {center,front} from './tran-section.js?v=484a'
 // Trần Cung. Original synthetic material sheets. Distances are model coordinates,
 // not a cadastral survey. s increases south from the mouth (Y = -5.25).
 // Google Street View Jan 2026, east: 21.04833, .04815, .04798, .04780,
@@ -47,7 +48,7 @@ export async function surfaces(){
   const uv=[[0,1],[1,1],[1,0],[0,0]]
   for(const j of [0,1,2,0,2,3]){
    const [X,s,Z]=p[j], [u,v]=uv[j],pad=i?.019:.009
-   buffers[i].push(X,-5.25-s,Z,(x+pad+(reverse?1-u:u)*(1-2*pad))/n,(y+pad+v*(1-2*pad))/n,kind)
+   buffers[i].push(center(s)+X,-5.25-s,Z,(x+pad+(reverse?1-u:u)*(1-2*pad))/n,(y+pad+v*(1-2*pad))/n,kind)
   }
  }
  for(const row of [east,west]){
@@ -55,16 +56,16 @@ export async function surfaces(){
   let a=0
   for(const [b,t,upper,h] of row){
    if(t<0){a=b;continue}
-   const x=right?(a<35?-14.31:-12.35):a<35?-.43:a>=179?4.6:a>=170?1.42:.08
+   const x=front(a,right)-center(a)+(right?.015:a>=179?4.5:a>=170?1.325:-.015)
    const z=t===2?4.43:t===5?5.55:t===6?4.92:t===31?5:t===32?2.5:3.94
    function panel(i,id,l,r,lo,hi,X){
     quad(i,id,[[X,l,lo],[X,r,lo],[X,r,hi],[X,l,hi]],right)
    }
-   panel(1+(t>>4),t%16,a,b,.145,z,x)
+   panel(1+(t>>4),t%16,a,b,.15,z,x)
    if(h){
     const count=Math.max(1,Math.round((h-z)/3.1))
     for(let k=0;k<count;k++){
-     const X=a<35?-.28:right?-12.39:.12
+     const X=right?-8.025:a<35?8.135:8.025
      panel(5,upper,a,b,z+k*(h-z)/count,z+(k+1)*(h-z)/count,X)
     }
    }
@@ -79,17 +80,10 @@ export async function surfaces(){
    quad(0,t,[[x,s,z],[y,s,z],[y,e,z],[x,e,z]],i%2===1,t<2?-2:-3)
   }
  }
- for(const [a,b,l,r,z] of [[-2.9,35,-11.9,-2.5,.006],[35,216.25,-10.65,-1.05,.08]]){
-  const mid=(l+r)/2
-  strip(a,b,l,mid,z,null,5.2)
-  strip(a,b,mid,r,z,null,6.3)
+ for(const [a,b] of [[-3,35],[35,60],[60,216.25]]){
+  strip(a,b,-4,0,.071,null,5.2)
+  strip(a,b,0,4,.071,null,6.3)
  }
- for(const [a,b,t] of [[0,25,2],[25,35,3],[35,62,2],[62,80,3],[80,132,2],[132,171,3],[171,205,2]]){
-  strip(a,b,a<35?-2.31:-.79,a<35?0:1.55,.156,t,2.6)
- }
- strip(-2.9,35,-14.4,-12.09,.156,2,2.6)
- strip(35,106,-13.25,-10.91,.156,2,2.6)
- strip(106,125,-13.25,-10.91,.156,3,2.6)
- strip(125,205,-13.25,-10.91,.156,2,2.6)
+ strip(-5.25,0,4,5.5,.018,0,4)
  return buffers.map((a,i)=>({a:new Float32Array(a),img:images[i]}))
 }

@@ -1,3 +1,4 @@
+import {fitStreet,section,center} from './tran-section.js?v=484a'
 import {street,openMouth} from './junction.js?v=full1'
 import {route,start as approachStart,end as finish,stops as allStops,city,boulevard,remainder,loop,setPath} from './itinerary.js?v=lane1'
 const alleyStops=allStops.filter(([,m])=>m>=0&&m<loop).concat([['Cửa ngõ 82 · kết thúc',loop]])
@@ -37,11 +38,11 @@ async function showArt(mode){
    const surfaces=await (await import('./alley-ai.js?v=1')).skins()
    layers.alley=surfaces.map(streetMesh)
   }else if(key==='art'){
-   layers.art=(await (await import('./tran-ai.js?v=tcai1')).surfaces()).map(streetMesh)
+   layers.art=(await (await import('./tran-ai.js?v=484a')).surfaces()).map(streetMesh)
   }else{
    const [a,light]=await Promise.all([unpack(['shopGeo0.bin'],250),loadBake('shop')])
    applyBake(a,light,true)
-   layers.model=streetMesh({a,img:light.img})
+   layers.model=streetMesh({a:fitStreet(a,true),img:light.img})
   }
  }catch(e){
   console.warn(e);failed.add(key)
@@ -65,9 +66,12 @@ function box(x,y,z,w,l,h,k,a=0,b=0){
  }
 }
 function person(x,y,a,t,m){
- let h=.85+abs(sin(t))*.043*m,skin=0xd59666,pants=0x263449,shirt=0xf8e5bf
+ const station=-5.25-y,offset=abs(x-center(station))-4
+ const lift=station>=0&&station<205&&offset>0&&offset<4.15&&x<2.4&&
+   (d<0||d>loop)?.12*clamp(offset/.42,0,1):0
+ let h=.85+lift+abs(sin(t))*.043*m,skin=0xd59666,pants=0x263449,shirt=0xf8e5bf
  function add(r,v,z,w,l,H,k,b=0){box(x+cos(a)*r+sin(a)*v,y-sin(a)*r+cos(a)*v,z,w,l,H,k,a,b)}
- if(!g)add(0,0,.069,.51,.32,.008,0x45474b)
+ if(!g)add(0,0,.069+lift,.51,.32,.008,0x45474b)
  add(0,0,h-.1,.36,.23,.18,pants)
  add(0,0,h,.4,.26,.56,shirt)
  add(0,0,h+.51,.16,.17,.14,skin)
@@ -262,7 +266,7 @@ function program(){
     float rough=clamp(.84-.24*L,.54,.91);
     float relief=dot(N,sun)-sun.z;
     float spec=pow(max(0.,dot(N,normalize(sun+normalize(eye-world)))),14.)*(1.-rough);
-    float edge=abs(world.x+(world.y< -40.25?5.85:7.2));
+    float edge=abs(world.x+8.-2.15*clamp((-world.y-40.25)/25.,0.,1.));
     float shade=smoothstep(3.8,7.3,edge);
     float leaves=sin(world.y*1.38+world.x)*sin(world.x*1.8-world.y*.9)+
       .46*sin(world.y*6.3+world.x*4.)*sin(world.x*5.9-world.y*4.2);
@@ -447,7 +451,7 @@ async function enter(side,from=null){
  arr=openMouth(arr)
  mesh=chunked(arr);col=collider(arr)
  const join=corner()
- const roadColliders=road.map(o=>collider(o.a))
+ const roadColliders=road.map(o=>collider(fitStreet(o.a,true)))
  {
   legacy.length=0
   // Split out only the old shopfronts. Keep the same pavement, shadows, poles and traffic.
@@ -456,7 +460,7 @@ async function enter(side,from=null){
    let k=0
    for(let i=0;i<a.length;i+=18){
     const edge=-34.75
-    if(max(a[i+1],a[i+7],a[i+13])>edge+.001&&min(a[i+1],a[i+7],a[i+13])<-5.24&&min(a[i],a[i+6],a[i+12])>-.54&&max(a[i+2],a[i+8],a[i+14])>.165){
+    if(max(a[i+1],a[i+7],a[i+13])>edge+.001&&min(a[i+1],a[i+7],a[i+13])<-5.24&&min(a[i],a[i+6],a[i+12])>-.11&&max(a[i+2],a[i+8],a[i+14])>.165){
      if(min(a[i+1],a[i+7],a[i+13])>=edge)oldFaces.push(...a.subarray(i,i+18))
      else for(const side of [1,-1]){
       const poly=[],dst=side===1?oldFaces:edgeFaces
@@ -474,7 +478,8 @@ async function enter(side,from=null){
    if(oldFaces.length)legacy.push({...chunked(new Float32Array(oldFaces)),source:part})
   }
  }
- streetMeshes=[...road.map(streetMesh),chunked(join)]
+ const cross=section()
+ streetMeshes=[...road.map(streetMesh),chunked(join),chunked(cross.base),chunked(cross.paint),streetMesh(cross.pavers)]
  colliders=[col,...roadColliders,collider(join)]
  const inner=Promise.all([unpack(Array.from({length:6},(_,i)=>'laneGeo'+i+'.bin'),250),loadBake('lane')]).catch(e=>{console.warn(e);return null})
  const extra=await extension
@@ -505,7 +510,7 @@ async function enter(side,from=null){
   }
  }
  const draft=new Float32Array(data);data=[]
- for(const part of [rest,boulevard(tc),draft]){streetMeshes.push(chunked(part));colliders.push(collider(part))}
+ for(const part of [rest,fitStreet(boulevard(tc),false),draft]){streetMeshes.push(chunked(part));colliders.push(collider(part))}
  for(const o of legacy){
   const base=streetMeshes[road.indexOf(o.source)]
   o.tex=base.tex;o.size=base.size;o.texture=base.texture;delete o.source
